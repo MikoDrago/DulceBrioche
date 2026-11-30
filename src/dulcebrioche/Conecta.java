@@ -7,9 +7,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,25 +14,51 @@ public class Conecta {
     
     private Connection con = null;
 
-//* Constructor
+//* Constructor: se conecta segun el rol de la sesion
     public Conecta() {
-        Conectar();
+        if (Sesion.esAdmin()) {
+            ConectarAdmin();
+        } else {
+            ConectarCliente();
+        }
 
     }
-    
-//* Coneccion a cliente
+
+//* Coneccion a administrador (usuario de MySQL brioche_admin)
+    public void ConectarAdmin() {
+        try {
+            // Cargar el driver correcto
+            Class.forName("com.mysql.cj.jdbc.Driver");
+            String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            String user = ConfiguracionBD.obtenerValor("DB_ADMIN_USER");
+            String password = ConfiguracionBD.obtenerValor("DB_ADMIN_PASSWORD");
+            System.out.println("Usuario: " + user);
+
+
+            con = DriverManager.getConnection(url, user, password);
+            System.out.println("Conectado a la base de datos en MySQL Server");
+        } catch (ClassNotFoundException cnfe) {
+            System.out.println("Driver JDBC no encontrado: " + cnfe.getMessage());
+        } catch (IOException ioe) {
+            System.out.println("Error al leer el archivo .env: " + ioe.getMessage());
+        } catch (SQLException sqle) {
+            System.out.println("Error al conectar: " + sqle.getMessage());
+        }
+    }
+
+//* Coneccion a cliente (usuario de MySQL brioche_cliente)
     public void ConectarCliente() {
         try {
             // Cargar el driver correcto
             Class.forName("com.mysql.cj.jdbc.Driver");
             String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
-            String user = "root";
-            String password = obtenerPassword();
+            String user = ConfiguracionBD.obtenerValor("DB_CLIENTE_USER");
+            String password = ConfiguracionBD.obtenerValor("DB_CLIENTE_PASSWORD");
             System.out.println("Usuario: " + user);
-            if (password == null || password.isBlank()) {
-                throw new SQLException("DB_PASSWORD no está definida en las variables de entorno ni en el archivo .env");
+            if (user == null || user.isBlank() || password == null || password.isBlank()) {
+                throw new SQLException("DB_CLIENTE_USER o DB_CLIENTE_PASSWORD no están definidas en las variables de entorno ni en el archivo .env");
             }
-            
+
             con = DriverManager.getConnection(url, user, password);
             System.out.println("Conectado a la base de datos en MySQL Server");
         } catch (ClassNotFoundException cnfe) {
@@ -57,7 +80,7 @@ public class Conecta {
             // URL de conexión: usa ?user=...&password=... en lugar de coma
             String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
             String user = "root";
-            String password = obtenerPassword();
+            String password = ConfiguracionBD.obtenerPassword();
             System.out.println("Usuario: " + user);
             if (password == null || password.isBlank()) {
                 throw new SQLException("DB_PASSWORD no está definida en las variables de entorno ni en el archivo .env");
@@ -73,41 +96,6 @@ public class Conecta {
         } catch (SQLException sqle) {
             System.out.println("Error al conectar: " + sqle.getMessage());
         }
-    }
-
-//* Método para obtener la contraseña de la base de datos desde variables de entorno o archivo .env
-    private String obtenerPassword() throws IOException {
-        String password = System.getenv("DB_PASSWORD");
-        if (password != null && !password.isBlank()) {
-            return password;
-        }
-
-        Path archivoEnv = Path.of(".env");
-        if (!Files.isRegularFile(archivoEnv)) {
-            return null;
-        }
-
-        for (String linea : Files.readAllLines(archivoEnv, StandardCharsets.UTF_8)) {
-            String contenido = linea.trim();
-            if (contenido.isEmpty() || contenido.startsWith("#")) {
-                continue;
-            }
-
-            int separador = contenido.indexOf('=');
-            if (separador < 0 || !"DB_PASSWORD".equals(contenido.substring(0, separador).trim())) {
-                continue;
-            }
-
-            password = contenido.substring(separador + 1).trim();
-            if (password.length() >= 2
-                    && ((password.startsWith("\"") && password.endsWith("\""))
-                    || (password.startsWith("'") && password.endsWith("'")))) {
-                password = password.substring(1, password.length() - 1);
-            }
-            return password;
-        }
-
-        return null;
     }
 
     public Connection getConnection() {
@@ -1267,5 +1255,148 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
             System.err.println("Error al actualizar el producto: " + e.getMessage());
             System.out.println("Se cancelo la operacion");
         }
+    }
+
+//* Select Estados de pedido 
+    public ArrayList<String> obtenerEstadosPedido()
+    {
+        ArrayList<String> lista = new ArrayList<>();
+        try
+        {
+            Statement stm = con.createStatement();
+            ResultSet rs = stm.executeQuery(
+                    "SELECT NombreEstado " +
+                    "FROM estadospedido " +
+                    "ORDER BY IdEstado");
+            while(rs.next())
+            {
+                lista.add(rs.getString("NombreEstado"));
+            }
+            rs.close();
+            stm.close();
+        }
+        catch(SQLException e)
+        {
+            System.err.println("Error al obtener los estados: " + e.getMessage());
+        }
+        return lista;
+    }
+
+//* Busca el IdEstado a partir del nombre (reemplaza el switch de las interfaces)
+    public int obtenerIdEstado(String nombreEstado)
+    {
+        int idEstado = 0;
+        try
+        {
+            PreparedStatement ps = con.prepareStatement(
+                    "SELECT IdEstado " +
+                    "FROM estadospedido " +
+                    "WHERE NombreEstado = ?"
+                    );
+            ps.setString(1, nombreEstado);
+            ResultSet rs = ps.executeQuery();
+            if(rs.next())
+            {
+                idEstado = rs.getInt("IdEstado");
+            }
+            rs.close();
+            ps.close();
+        }
+        catch(SQLException e)
+        {
+            System.err.println("Error al buscar el estado: " + e.getMessage());
+        }
+        return idEstado;
+    }
+
+//* Busca pedidos pendientes (no entregados ni cancelados) por id, cliente o estado.
+//* idUsuario = 0 busca en todos los clientes (Admin)
+    public ArrayList<String[]> buscarPedidos(String texto, int idUsuario)
+    {
+        ArrayList<String[]> lista = new ArrayList<>();
+        try
+        {
+            String sql =
+            "SELECT " +
+            "p.IdPedido, " +
+            "u.NombreUsuario, " +
+            "p.FechaPedido, " +
+            "e.NombreEstado, " +
+            "p.Total " +
+            "FROM pedidos p " +
+            "INNER JOIN usuarios u " +
+            "ON p.IdUsuario = u.IdUsuario " +
+            "INNER JOIN estadospedido e " +
+            "ON p.IdEstado = e.IdEstado " +
+            "WHERE e.NombreEstado NOT IN ('Entregado','Cancelado') " +
+            "AND (CAST(p.IdPedido AS CHAR) LIKE ? " +
+            "OR u.NombreUsuario LIKE ? " +
+            "OR e.NombreEstado LIKE ?) " +
+            (idUsuario > 0 ? "AND p.IdUsuario = ? " : "") +
+            "ORDER BY p.FechaPedido DESC";
+
+            String patron = "%" + (texto == null ? "" : texto.trim()) + "%";
+            PreparedStatement ps = con.prepareStatement(sql);
+            ps.setString(1, patron);
+            ps.setString(2, patron);
+            ps.setString(3, patron);
+            if(idUsuario > 0)
+            {
+                ps.setInt(4, idUsuario);
+            }
+            ResultSet rs = ps.executeQuery();
+            while(rs.next())
+            {
+                lista.add(
+                    new String[]{
+                        rs.getString("IdPedido"),
+                        rs.getString("NombreUsuario"),
+                        rs.getString("FechaPedido"),
+                        rs.getString("NombreEstado"),
+                        rs.getString("Total")
+                    });
+            }
+            rs.close();
+            ps.close();
+        }
+        catch(SQLException e)
+        {
+            System.err.println("Error al buscar pedidos: " + e.getMessage());
+        }
+        return lista;
+    }
+
+//* Select Clientes: usuarios con rol Cliente para elegir de quien imprimir las ventas
+//* Devuelve [IdUsuario, NombreUsuario]
+    public ArrayList<String[]> obtenerClientes()
+    {
+        ArrayList<String[]> lista = new ArrayList<>();
+        try
+        {
+            PreparedStatement ps = con.prepareStatement(
+                    "SELECT IdUsuario, " +
+                    "NombreUsuario " +
+                    "FROM usuarios " +
+                    "WHERE IdRol = ? " +
+                    "ORDER BY NombreUsuario"
+                    );
+            ps.setInt(1, Sesion.ROL_CLIENTE);
+            ResultSet rs = ps.executeQuery();
+            while(rs.next())
+            {
+                lista.add(
+                    new String[]{
+                        rs.getString("IdUsuario"),
+                        rs.getString("NombreUsuario")
+                    });
+            }
+            rs.close();
+            ps.close();
+        }
+        catch(SQLException e)
+        {
+            System.err.println("Error al obtener los clientes: " + e.getMessage());
+        }
+        return lista;
     }
 }

@@ -22,10 +22,6 @@ public class InterfazModificarCuenta extends JFrame {
 
 
     public InterfazModificarCuenta() {
-        
-        Conecta con = new Conecta();
-        con.LlenarDatosPersona();
-        cargarDatosUsuario();
         setTitle("Dulce Brioche - Editar Datos de Cuenta");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setSize(860, 660);
@@ -58,7 +54,7 @@ public class InterfazModificarCuenta extends JFrame {
         header.setOpaque(false);
 
         JButton btnVolver = crearBoton("Volver", new Color(230, 222, 215), COLOR_TEXTO, 90, 32);
-        btnVolver.addActionListener(e -> { new InterfazPerfil().setVisible(true); dispose(); });
+        btnVolver.addActionListener(e -> volverAlPerfil());
 
         JLabel lblTitulo = new JLabel("Editar Mis Datos", SwingConstants.CENTER);
         lblTitulo.setFont(new Font("Georgia", Font.BOLD, 22));
@@ -150,7 +146,7 @@ public class InterfazModificarCuenta extends JFrame {
         pSur.setOpaque(false);
 
         JButton btnCancelar = crearBoton("Cancelar", new Color(230, 222, 215), COLOR_TEXTO, 120, 36);
-        btnCancelar.addActionListener(e -> { new InterfazPerfil().setVisible(true); dispose(); });
+        btnCancelar.addActionListener(e -> volverAlPerfil());
 
         JButton btnGuardar = crearBoton("Guardar Cambios", COLOR_BOTON_PRIMARIO, Color.WHITE, 150, 36);
         btnGuardar.addActionListener(e -> guardarDatos());
@@ -175,52 +171,32 @@ public class InterfazModificarCuenta extends JFrame {
         return;
     }
 
-    try
-    {
-        Persona p = new Persona();
+    Persona p = new Persona();
+    p.setNombre(txtNombre.getText());
+    p.setApellidoPaterno(txtApellidoP.getText());
+    p.setApellidoMaterno(txtApellidoM.getText());
+    p.setTelefono(txtTelefono.getText());
+    p.setCalle(txtCalle.getText());
+    p.setNumeroExterior(txtNumExt.getText());
+    p.setNumeroInterior(txtNumInt.getText());
+    p.setColonia(txtColonia.getText());
+    p.setCiudad(txtCiudad.getText());
+    p.setEstado(txtEstado.getText());
+    p.setCodigoPostal(txtCP.getText());
 
-        p.setNombre(txtNombre.getText());
+    Conecta con = new Conecta();
+    con.actualizarCuenta(p, txtCorreo.getText(), new String(txtContrasena.getPassword()));
+    con.desconectar();
 
-        p.setApellidoPaterno(txtApellidoP.getText());
-
-        p.setApellidoMaterno(txtApellidoM.getText());
-
-        p.setTelefono(txtTelefono.getText());
-
-        p.setCalle(txtCalle.getText());
-
-        p.setNumeroExterior(txtNumExt.getText());
-
-        p.setNumeroInterior(txtNumInt.getText());
-
-        p.setColonia(txtColonia.getText());
-
-        p.setCiudad(txtCiudad.getText());
-
-        p.setEstado(txtEstado.getText());
-
-        p.setCodigoPostal(txtCP.getText());
-
-        Conecta con =new Conecta();
-
-        boolean actualizado =con.actualizarCuenta(p, txtCorreo.getText(), new String(txtContrasena.getPassword()));
-
-        con.desconectar();
-
-        if(actualizado)
-        {
-            JOptionPane.showMessageDialog(this, "Datos actualizados correctamente");
-            new InterfazPerfil().setVisible(true);
-            dispose();
-        }
-    }
-    catch(Exception e)
-    {
-        e.printStackTrace();
-
-        JOptionPane.showMessageDialog(this,"Error al actualizar la cuenta");
-    }
+    Sesion.correo = txtCorreo.getText();
+    JOptionPane.showMessageDialog(this, "Datos actualizados correctamente");
+    volverAlPerfil();
 }
+
+    private void volverAlPerfil() {
+        new InterfazPerfil().setVisible(true);
+        dispose();
+    }
 
     private JPanel crearFila(int cols, JPanel... paneles) {
         JPanel fila = new JPanel(new GridLayout(1, cols, 15, 0));

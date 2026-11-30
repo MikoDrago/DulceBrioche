@@ -79,11 +79,7 @@ public class InterfazPedidos extends JFrame {
         lblTitulo.setForeground(COLOR_TITULO);
 
         JButton btnVolver = crearBotonEstilizado("⬅ Volver", new Color(230, 222, 215), COLOR_TEXTO);
-        btnVolver.addActionListener(e -> {
-            if (esAdmin) new InterfazAdminPanel().setVisible(true);
-            else new InterfazProductos(false).setVisible(true);
-            dispose();
-        });
+        btnVolver.addActionListener(e -> volver());
 
         panelHeader.add(btnMenu, BorderLayout.WEST);
         panelHeader.add(lblTitulo, BorderLayout.CENTER);
@@ -111,15 +107,15 @@ public class InterfazPedidos extends JFrame {
 
         JButton btnTabTodos = crearBotonEstilizado("Todos", COLOR_TITULO, Color.WHITE);
         JButton btnTabPorRealizar = crearBotonEstilizado("Por Realizar", new Color(230, 222, 215), COLOR_TEXTO);
-        JButton btnTabEnviados = crearBotonEstilizado("Enviados", new Color(230, 222, 215), COLOR_TEXTO);
+        JButton btnTabListos = crearBotonEstilizado("Listos", new Color(230, 222, 215), COLOR_TEXTO);
 
         btnTabTodos.addActionListener(e -> filtrarPorEstatus(""));
-        btnTabPorRealizar.addActionListener(e -> filtrarPorEstatus("Por Realizar"));
-        btnTabEnviados.addActionListener(e -> filtrarPorEstatus("Enviado"));
+        btnTabPorRealizar.addActionListener(e -> filtrarPorEstatus("Pendiente|En Proceso"));
+        btnTabListos.addActionListener(e -> filtrarPorEstatus("Listo para Recoger"));
 
         panelPestanas.add(btnTabTodos);
         panelPestanas.add(btnTabPorRealizar);
-        panelPestanas.add(btnTabEnviados);
+        panelPestanas.add(btnTabListos);
 
         // Filtro de Búsqueda
         JPanel panelFiltros = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
@@ -134,7 +130,8 @@ public class InterfazPedidos extends JFrame {
 
         JButton btnBuscar = crearBotonEstilizado("🔍", COLOR_BOTON_PRIMARIO, Color.WHITE);
         btnBuscar.setPreferredSize(new Dimension(42, 30));
-        btnBuscar.addActionListener(e -> aplicarFiltroTexto());
+        btnBuscar.addActionListener(e -> buscarPedidos());
+        txtFiltroBusqueda.addActionListener(e -> buscarPedidos()); // Enter en el buscador
 
         panelFiltros.add(lblBuscar);
         panelFiltros.add(txtFiltroBusqueda);
@@ -185,21 +182,24 @@ public class InterfazPedidos extends JFrame {
 
         panelBase.add(panelCentro, BorderLayout.CENTER);
 
-        cargarDatosEjemplo();
+        buscarPedidos();
         add(panelBase);
     }
 
-    private void cargarDatosEjemplo() {
-        // Limpiamos la tabla para que no cargue filas quemadas en código
-        modeloTabla.setRowCount(0);
-    }
-
-    private void aplicarFiltroTexto() {
+//* Busca en la BD los pedidos pendientes que coinciden con el texto
+//* (Admin ve todos los clientes, el cliente solo los suyos)
+    private void buscarPedidos() {
         String texto = txtFiltroBusqueda.getText().trim();
-        if (texto.isEmpty()) {
-            sorter.setRowFilter(null);
-        } else {
-            sorter.setRowFilter(RowFilter.regexFilter("(?i)" + texto));
+        int idUsuario = esAdmin ? 0 : Sesion.idUsuario;
+
+        Conecta bd = new Conecta();
+        java.util.ArrayList<String[]> pedidos = bd.buscarPedidos(texto, idUsuario);
+        bd.desconectar();
+
+        modeloTabla.setRowCount(0);
+        for (String[] fila : pedidos) {
+            // fila: [IdPedido, NombreUsuario, FechaPedido, NombreEstado, Total]
+            modeloTabla.addRow(new Object[]{fila[0], fila[1], "Pedido #" + fila[0], fila[2], fila[4], fila[3]});
         }
     }
 
@@ -213,25 +213,36 @@ public class InterfazPedidos extends JFrame {
 
     private void cambiarEstatusPedidoAdmin() {
         int row = tablaPedidos.getSelectedRow();
-        if (row >= 0) {
-            int modelRow = tablaPedidos.convertRowIndexToModel(row);
-            String[] opciones = {"Por Realizar", "Enviado", "Entregado (Mover a Historial)"};
-            String seleccion = (String) JOptionPane.showInputDialog(
-                this, "Selecciona el nuevo estatus:", "Actualizar Pedido",
-                JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]
-            );
-
-            if (seleccion != null) {
-                if (seleccion.contains("Historial")) {
-                    modeloTabla.removeRow(modelRow);
-                    JOptionPane.showMessageDialog(this, "Pedido movido al Historial de Ventas.");
-                } else {
-                    modeloTabla.setValueAt(seleccion, modelRow, 5);
-                }
-            }
-        } else {
+        if (row < 0) {
             JOptionPane.showMessageDialog(this, "Selecciona un pedido de la lista.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
         }
+
+        int modelRow = tablaPedidos.convertRowIndexToModel(row);
+        int idPedido = Integer.parseInt(modeloTabla.getValueAt(modelRow, 0).toString());
+
+        Conecta bd = new Conecta();
+        String[] opciones = bd.obtenerEstadosPedido().toArray(new String[0]);
+        if (opciones.length == 0) {
+            bd.desconectar();
+            JOptionPane.showMessageDialog(this, "No se pudieron cargar los estados.", "Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        String seleccion = (String) JOptionPane.showInputDialog(
+            this, "Selecciona el nuevo estatus:", "Actualizar Pedido",
+            JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]
+        );
+        if (seleccion == null) {
+            bd.desconectar();
+            return;
+        }
+
+        bd.actualizarEstadoPedido(idPedido, bd.obtenerIdEstado(seleccion));
+        bd.desconectar();
+        buscarPedidos(); // los Entregados/Cancelados salen de esta lista y quedan en el Historial
+
+        JOptionPane.showMessageDialog(this, "Estado actualizado con éxito.");
     }
 
     private JPopupMenu crearMenuNavegacion() {
@@ -241,19 +252,19 @@ public class InterfazPedidos extends JFrame {
 
         if (esAdmin) {
             JMenuItem itemAdmin = new JMenuItem("Panel de Administrador");
-            itemAdmin.addActionListener(e -> { new InterfazAdminPanel().setVisible(true); dispose(); });
+            itemAdmin.addActionListener(e -> abrirPanelAdmin());
 
             JMenuItem itemHistorial = new JMenuItem("Historial de Ventas");
-            itemHistorial.addActionListener(e -> { new InterfazHistorialPedidos(true).setVisible(true); dispose(); });
+            itemHistorial.addActionListener(e -> abrirHistorial());
 
             popup.add(itemAdmin);
             popup.add(itemHistorial);
         } else {
             JMenuItem itemCatalogo = new JMenuItem("Ver Catálogo");
-            itemCatalogo.addActionListener(e -> { new InterfazProductos(false).setVisible(true); dispose(); });
+            itemCatalogo.addActionListener(e -> abrirCatalogo());
 
             JMenuItem itemHistorial = new JMenuItem("Mi Historial de Compras");
-            itemHistorial.addActionListener(e -> { new InterfazHistorialPedidos(false).setVisible(true); dispose(); });
+            itemHistorial.addActionListener(e -> abrirHistorial());
 
             popup.add(itemCatalogo);
             popup.add(itemHistorial);
@@ -261,10 +272,37 @@ public class InterfazPedidos extends JFrame {
 
         popup.addSeparator();
         JMenuItem itemCerrarSesion = new JMenuItem("Cerrar Sesión");
-        itemCerrarSesion.addActionListener(e -> { new InterfazLogin().setVisible(true); dispose(); });
+        itemCerrarSesion.addActionListener(e -> cerrarSesion());
         popup.add(itemCerrarSesion);
 
         return popup;
+    }
+
+    // --- Navegacion ---
+    private void volver() {
+        if (esAdmin) abrirPanelAdmin();
+        else abrirCatalogo();
+    }
+
+    private void abrirPanelAdmin() {
+        new InterfazAdminPanel().setVisible(true);
+        dispose();
+    }
+
+    private void abrirCatalogo() {
+        new InterfazProductos(false).setVisible(true);
+        dispose();
+    }
+
+    private void abrirHistorial() {
+        new InterfazHistorialPedidos(esAdmin).setVisible(true);
+        dispose();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
 
     private JButton crearBotonEstilizado(String texto, Color bg, Color fg) {

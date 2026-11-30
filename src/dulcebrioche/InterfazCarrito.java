@@ -70,10 +70,7 @@ public class InterfazCarrito extends JFrame {
         lblTitulo.setForeground(COLOR_TITULO);
 
         JButton btnVolver = crearBotonEstilizado("Catalogo", new Color(230, 222, 215), COLOR_TEXTO);
-        btnVolver.addActionListener(e -> {
-            new InterfazProductos().setVisible(true);
-            dispose();
-        });
+        btnVolver.addActionListener(e -> abrirCatalogo());
 
         panelHeader.add(btnMenu, BorderLayout.WEST);
         panelHeader.add(lblTitulo, BorderLayout.CENTER);
@@ -186,26 +183,23 @@ private void cargarCarritoBD()
             return;
         }
 
-        try
+        Conecta bd = new Conecta();
+        double total = bd.obtenerTotalCarrito(Sesion.idUsuario);
+        int idPedido = bd.generarPedido(Sesion.idUsuario);
+
+        if(idPedido > 0)
         {
-            Conecta bd = new Conecta();
-            double total = bd.obtenerTotalCarrito(Sesion.idUsuario);
-            int idPedido = bd.generarPedido(Sesion.idUsuario);
-
-            if(idPedido > 0)
-            {
-                List<ItemCarrito> detalle =bd.obtenerDetallePedido(idPedido);
-                GenerarPDF.generarRecibo(idPedido,detalle,total);
-                JOptionPane.showMessageDialog(this,"Pedido generado correctamente");
-                cargarCarritoBD();
-                actualizarTabla();
-            }
-
+            List<ItemCarrito> detalle = bd.obtenerDetallePedido(idPedido);
             bd.desconectar();
+            GenerarPDF.generarRecibo(idPedido,detalle,total);      // recibo para imprimir  // recibo en formato correo
+            JOptionPane.showMessageDialog(this,"Pedido generado correctamente");
+            cargarCarritoBD();
+            actualizarTabla();
         }
-        catch(Exception e)
+        else
         {
-            e.printStackTrace();
+            bd.desconectar();
+            JOptionPane.showMessageDialog(this,"No se pudo generar el pedido","Error",JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -215,20 +209,37 @@ private void cargarCarritoBD()
         popup.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT, 1));
 
         JMenuItem itemPerfil = new JMenuItem("Mi Perfil");
-        itemPerfil.addActionListener(e -> { new InterfazPerfil().setVisible(true); dispose(); });
+        itemPerfil.addActionListener(e -> abrirPerfil());
 
         JMenuItem itemCatalogo = new JMenuItem("Ver Catálogo");
-        itemCatalogo.addActionListener(e -> { new InterfazProductos(false).setVisible(true); dispose(); });
+        itemCatalogo.addActionListener(e -> abrirCatalogo());
 
         popup.add(itemPerfil);
         popup.add(itemCatalogo);
         popup.addSeparator();
 
         JMenuItem itemCerrarSesion = new JMenuItem("Cerrar Sesión");
-        itemCerrarSesion.addActionListener(e -> { new InterfazLogin().setVisible(true); dispose(); });
+        itemCerrarSesion.addActionListener(e -> cerrarSesion());
         popup.add(itemCerrarSesion);
 
         return popup;
+    }
+
+    // --- Navegacion ---
+    private void abrirCatalogo() {
+        new InterfazProductos(false).setVisible(true);
+        dispose();
+    }
+
+    private void abrirPerfil() {
+        new InterfazPerfil().setVisible(true);
+        dispose();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
     private void eliminarSeleccionado()
 {
@@ -238,28 +249,20 @@ private void cargarCarritoBD()
         JOptionPane.showMessageDialog(this, "Selecciona un producto");
         return;
     }
-    try
+    int opcion = JOptionPane.showConfirmDialog( this,"¿Deseas eliminar el producto del carrito?","Confirmar",JOptionPane.YES_NO_OPTION);
+    if(opcion != JOptionPane.YES_OPTION)
     {
-        int opcion = JOptionPane.showConfirmDialog( this,"¿Deseas eliminar el producto del carrito?","Confirmar",JOptionPane.YES_NO_OPTION);
-        if(opcion != JOptionPane.YES_OPTION)
-        {
-            return;
-        }
-
-        ItemCarrito item = carrito.get(row);
-        Conecta bd = new Conecta();
-        bd.eliminarProductoCarrito(item.IdDetalleCarrito);
-        bd.desconectar();
-        cargarCarritoBD();
-        actualizarTabla();
-
-        JOptionPane.showMessageDialog(this,"Producto eliminado correctamente");
+        return;
     }
-    catch(Exception e)
-    {
-        e.printStackTrace();
-        JOptionPane.showMessageDialog(this,"Error al eliminar el producto");
-    }
+
+    ItemCarrito item = carrito.get(row);
+    Conecta bd = new Conecta();
+    bd.eliminarProductoCarrito(item.IdDetalleCarrito);
+    bd.desconectar();
+    cargarCarritoBD();
+    actualizarTabla();
+
+    JOptionPane.showMessageDialog(this,"Producto eliminado correctamente");
 }
 
     private JButton crearBotonEstilizado(String texto, Color bg, Color fg) {

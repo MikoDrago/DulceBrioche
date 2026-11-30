@@ -105,19 +105,13 @@ public class InterfazAdminPanel extends JFrame {
         gridOpciones.add(crearTarjetaBoton(
             "Ver Productos / Catálogo",
             "Consultar y revisar los postres registrados en la tienda.",
-            e -> {
-                new InterfazProductos(true).setVisible(true);
-                dispose();
-            }
+            e -> abrirProductos()
         ));
 
         gridOpciones.add(crearTarjetaBoton(
             "Agregar Nuevo Producto",
             "Registrar un nuevo pastel o postre al catálogo de la tienda.",
-            e -> {
-                new InterfazAgregarProductos().setVisible(true);
-                dispose();
-            }
+            e -> abrirAgregarProducto()
         ));
 
         panelTarjeta.add(gridOpciones, BorderLayout.CENTER);
@@ -200,24 +194,55 @@ public class InterfazAdminPanel extends JFrame {
         popup.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT, 1));
 
         JMenuItem itemProductos = new JMenuItem("Ver Productos");
-        itemProductos.addActionListener(e -> { new InterfazProductos(true).setVisible(true); dispose(); });
+        itemProductos.addActionListener(e -> abrirProductos());
 
         JMenuItem itemAgregar = new JMenuItem("Agregar Producto");
-        itemAgregar.addActionListener(e -> { new InterfazAgregarProductos().setVisible(true); dispose(); });
-        
+        itemAgregar.addActionListener(e -> abrirAgregarProducto());
+
         JMenuItem itemHistorial = new JMenuItem("Historial de Ventas");
-        itemHistorial.addActionListener(e -> { new InterfazHistorialPedidos(true).setVisible(true); dispose(); });
+        itemHistorial.addActionListener(e -> abrirHistorialVentas());
+
+        JMenuItem itemPedidos = new JMenuItem("Pedidos Pendientes");
+        itemPedidos.addActionListener(e -> abrirPedidosPendientes());
 
         JMenuItem itemCerrarSesion = new JMenuItem("Cerrar Sesión");
-        itemCerrarSesion.addActionListener(e -> { new InterfazLogin().setVisible(true); dispose(); });
+        itemCerrarSesion.addActionListener(e -> cerrarSesion());
 
         popup.add(itemProductos);
         popup.add(itemAgregar);
         popup.add(itemHistorial);
+        popup.add(itemPedidos);
         popup.addSeparator();
         popup.add(itemCerrarSesion);
 
         return popup;
+    }
+
+    // --- Navegacion ---
+    private void abrirProductos() {
+        new InterfazProductos(true).setVisible(true);
+        dispose();
+    }
+
+    private void abrirAgregarProducto() {
+        new InterfazAgregarProductos().setVisible(true);
+        dispose();
+    }
+
+    private void abrirHistorialVentas() {
+        new InterfazHistorialPedidos(true).setVisible(true);
+        dispose();
+    }
+
+    private void abrirPedidosPendientes() {
+        new InterfazPedidos(true).setVisible(true);
+        dispose();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
 
     private JButton crearBotonEstilizado(String texto, Color bg, Color fg, int ancho, int alto) {

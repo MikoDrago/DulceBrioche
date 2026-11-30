@@ -3,6 +3,7 @@ package dulcebrioche;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -21,6 +22,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -75,10 +77,10 @@ public class InterfazPerfil extends JFrame {
         panelBotonesTop.setOpaque(false);
 
         JButton btnCarrito = crearBotonEstilizado("Carrito", COLOR_BOTON_PRIMARIO, Color.WHITE, 100, 32);
-        btnCarrito.addActionListener(e -> { new InterfazCarrito().setVisible(true); dispose(); });
+        btnCarrito.addActionListener(e -> abrirCarrito());
 
         JButton btnHistorial = crearBotonEstilizado("Historial", new Color(230, 222, 215), COLOR_TEXTO, 100, 32);
-        btnHistorial.addActionListener(e -> { new InterfazHistorialPedidos(false).setVisible(true); dispose(); });
+        btnHistorial.addActionListener(e -> abrirHistorial());
 
         panelBotonesTop.add(btnCarrito);
         panelBotonesTop.add(btnHistorial);
@@ -157,10 +159,7 @@ public class InterfazPerfil extends JFrame {
 
         // Botones Eliminar y Editar
         JButton btnEditarDatos = crearBotonEstilizado("Editar Datos", COLOR_BOTON_EDITAR, Color.WHITE, 120, 32);
-        btnEditarDatos.addActionListener(e -> {
-            new InterfazModificarCuenta().setVisible(true);
-            dispose();
-        });
+        btnEditarDatos.addActionListener(e -> abrirModificarCuenta());
         JButton btnEliminarCuenta = crearBotonEstilizado("Eliminar cuenta", COLOR_BOTON_ELIMINAR, Color.WHITE, 130, 32);
 
         pBotonesDerecha.add(btnEditarDatos);
@@ -197,8 +196,18 @@ public class InterfazPerfil extends JFrame {
         scrollTabla.getViewport().setBackground(COLOR_TARJETA);
         scrollTabla.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT));
 
+        // Boton de generar recibo
+        JPanel panelInferiorDerecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        panelInferiorDerecha.setOpaque(false);
+        panelInferiorDerecha.setBorder(new EmptyBorder(12, 0, 0, 0));
+
+        JButton btnGenerarRecibo = crearBotonEstilizado("Imprimir Recibo", COLOR_BOTON_PRIMARIO, Color.WHITE, 150, 34);
+        btnGenerarRecibo.addActionListener(e -> imprimirReciboPedido());
+        panelInferiorDerecha.add(btnGenerarRecibo);
+
         panelTablaContenedor.add(lblSubtituloTabla, BorderLayout.NORTH);
         panelTablaContenedor.add(scrollTabla, BorderLayout.CENTER);
+        panelTablaContenedor.add(panelInferiorDerecha, BorderLayout.SOUTH);
 
         panelCentro.add(panelTablaContenedor, BorderLayout.CENTER);
         panelBase.add(panelCentro, BorderLayout.CENTER);
@@ -220,18 +229,133 @@ public class InterfazPerfil extends JFrame {
         }
     }
 
+//* Pide un pedido de la tabla y genera el PDF con su recibo
+    private void imprimirReciboPedido() {
+        int totalFilas = modeloTabla.getRowCount();
+        if (totalFilas == 0) {
+            JOptionPane.showMessageDialog(this, "No tienes pedidos registrados para generar recibo.");
+            return;
+        }
+
+        // Columnas de la tabla: [No° Pedido, Fecha de Compra, Total, Estatus]
+        PedidoSeleccionable[] opciones = new PedidoSeleccionable[totalFilas];
+        for (int i = 0; i < totalFilas; i++) {
+            String noPedido = modeloTabla.getValueAt(i, 0).toString();
+            String fecha = modeloTabla.getValueAt(i, 1).toString();
+            String total = modeloTabla.getValueAt(i, 2).toString();
+            String estatus = modeloTabla.getValueAt(i, 3).toString();
+            opciones[i] = new PedidoSeleccionable(noPedido, fecha, estatus, total);
+        }
+
+        // Si hay una fila seleccionada en la tabla, se propone ese pedido
+        int filaSeleccionada = tablaCompletados.getSelectedRow();
+        PedidoSeleccionable valorInicial = (filaSeleccionada >= 0) ? opciones[filaSeleccionada] : opciones[0];
+
+        PedidoSeleccionable seleccionado = (PedidoSeleccionable) JOptionPane.showInputDialog(
+            this,
+            "Selecciona el No° de Pedido:",
+            "Generar recibo de venta",
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            opciones,
+            valorInicial
+        );
+
+        if (seleccionado == null) {
+            return;
+        }
+
+        Conecta bd = new Conecta();
+        String productos = describirProductos(bd, Integer.parseInt(seleccionado.noPedido));
+        bd.desconectar();
+
+        ArrayList<String[]> ventas = new ArrayList<>();
+        ventas.add(new String[]{
+            seleccionado.noPedido,
+            seleccionado.fecha,
+            seleccionado.estatus,
+            seleccionado.total,
+            productos
+        });
+
+        String nombreCliente = (Sesion.nombreUsuario != null && !Sesion.nombreUsuario.isEmpty())
+                               ? Sesion.nombreUsuario
+                               : "Cliente";
+
+        GenerarPDF.generarReporteVentasCliente(nombreCliente, ventas);
+    }
+
+//* Arma el texto "2 x Pastel, 1 x Galletas" con el detalle del pedido
+    private String describirProductos(Conecta bd, int idPedido) {
+        StringBuilder productos = new StringBuilder();
+        for (String[] detalle : bd.obtenerDetallePedidoTabla(idPedido)) {
+            if (productos.length() > 0) {
+                productos.append(", ");
+            }
+            productos.append(detalle[1]).append(" x ").append(detalle[0]);
+        }
+        return productos.length() > 0 ? productos.toString() : "Sin detalle";
+    }
+
+//* Opcion de la lista de pedidos (el combo muestra "Pedido #N - fecha - estatus")
+    private static class PedidoSeleccionable {
+        private final String noPedido;
+        private final String fecha;
+        private final String estatus;
+        private final String total;
+
+        PedidoSeleccionable(String noPedido, String fecha, String estatus, String total) {
+            this.noPedido = noPedido;
+            this.fecha = fecha;
+            this.estatus = estatus;
+            this.total = total;
+        }
+
+        @Override
+        public String toString() {
+            return "Pedido #" + noPedido + " - " + fecha + " - " + estatus;
+        }
+    }
+
     private JPopupMenu crearMenuNavegacion() {
         JPopupMenu popup = new JPopupMenu();
         popup.setBackground(COLOR_TARJETA);
         popup.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT, 1));
 
-        popup.add(crearItemMenu("Ver Catálogo", e -> { new InterfazProductos(false).setVisible(true); dispose(); }));
-        popup.add(crearItemMenu("Mi Carrito", e -> { new InterfazCarrito().setVisible(true); dispose(); }));
-        popup.add(crearItemMenu("Mis Pedidos e Historial", e -> { new InterfazHistorialPedidos(false).setVisible(true); dispose(); }));
+        popup.add(crearItemMenu("Ver Catálogo", e -> abrirCatalogo()));
+        popup.add(crearItemMenu("Mi Carrito", e -> abrirCarrito()));
+        popup.add(crearItemMenu("Mis Pedidos e Historial", e -> abrirHistorial()));
         popup.addSeparator();
-        popup.add(crearItemMenu("Cerrar Sesión", e -> { new InterfazLogin().setVisible(true); dispose(); }));
+        popup.add(crearItemMenu("Cerrar Sesión", e -> cerrarSesion()));
 
         return popup;
+    }
+
+    // --- Navegacion ---
+    private void abrirCatalogo() {
+        new InterfazProductos(false).setVisible(true);
+        dispose();
+    }
+
+    private void abrirCarrito() {
+        new InterfazCarrito().setVisible(true);
+        dispose();
+    }
+
+    private void abrirHistorial() {
+        new InterfazHistorialPedidos(false).setVisible(true);
+        dispose();
+    }
+
+    private void abrirModificarCuenta() {
+        new InterfazModificarCuenta().setVisible(true);
+        dispose();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
 
     private JMenuItem crearItemMenu(String texto, java.awt.event.ActionListener accion) {

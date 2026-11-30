@@ -89,55 +89,8 @@ public class InterfazLogin extends JFrame {
 
         JButton btnLogin = crearBotonEstilizado("Iniciar Sesión", COLOR_TITULO, Color.WHITE);
         btnLogin.setAlignmentX(Component.CENTER_ALIGNMENT);
-        btnLogin.addActionListener(e -> {
-
-            String user = txtUsuario.getText().trim();
-
-            String pass = new String(txtContrasena.getPassword()).trim();
-
-            if(user.isEmpty() || pass.isEmpty())
-            {
-                JOptionPane.showMessageDialog(this,"Por favor ingresa usuario y contraseña.","Campos vacíos",JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            try
-            {
-                Conecta bd = new Conecta();
-
-                boolean acceso = bd.iniciarSesion(user,pass);
-
-                bd.desconectar();
-
-                if(acceso)
-                {
-                    JOptionPane.showMessageDialog(this,"Bienvenido "+ Sesion.nombreUsuario);
-
-                    if(Sesion.idRol == 1)
-                    {
-                        new InterfazAdminPanel().setVisible(true);
-                    }
-                    else if(Sesion.idRol == 2)
-                    {
-                        new InterfazProductos(false).setVisible(true);
-                    }
-
-                    dispose();
-                }       
-                else
-                {
-                    JOptionPane.showMessageDialog(
-                            this,
-                            "Usuario o contraseña incorrectos",
-                            "Acceso denegado",
-                            JOptionPane.ERROR_MESSAGE);
-                }
-            }
-            catch(Exception ex)
-            {
-                ex.printStackTrace();
-            }
-        });
+        btnLogin.addActionListener(e -> iniciarSesion());
+        txtContrasena.addActionListener(e -> iniciarSesion()); // Enter en la contraseña
 
         //Botón para redirigir al Registro si no tiene cuenta
         JButton btnIrRegistro = new JButton("¿No tienes cuenta? Regístrate aquí");
@@ -148,10 +101,7 @@ public class InterfazLogin extends JFrame {
         btnIrRegistro.setFocusPainted(false);
         btnIrRegistro.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnIrRegistro.setAlignmentX(Component.CENTER_ALIGNMENT);
-        btnIrRegistro.addActionListener(e -> {
-            new InterfazRegistro().setVisible(true);
-            dispose();
-        });
+        btnIrRegistro.addActionListener(e -> abrirRegistro());
 
         panelTarjeta.add(btnLogin);
         panelTarjeta.add(Box.createRigidArea(new Dimension(0, 10)));
@@ -159,6 +109,52 @@ public class InterfazLogin extends JFrame {
 
         panelBase.add(panelTarjeta);
         add(panelBase);
+    }
+
+//* Valida los campos, consulta la BD y abre la ventana segun el rol
+    private void iniciarSesion()
+    {
+        String user = txtUsuario.getText().trim();
+        String pass = new String(txtContrasena.getPassword()).trim();
+
+        if(user.isEmpty() || pass.isEmpty())
+        {
+            JOptionPane.showMessageDialog(this,"Por favor ingresa usuario y contraseña.","Campos vacíos",JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        Conecta bd = new Conecta();
+        boolean acceso = bd.iniciarSesion(user, pass);
+        bd.desconectar();
+
+        if(!acceso)
+        {
+            JOptionPane.showMessageDialog(this,"Usuario o contraseña incorrectos","Acceso denegado",JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JOptionPane.showMessageDialog(this,"Bienvenido "+ Sesion.nombreUsuario);
+        abrirVentanaSegunRol();
+    }
+
+//* Abre el panel de Admin o el catalogo segun el rol del usuario
+    private void abrirVentanaSegunRol()
+    {
+        if(Sesion.esAdmin())
+        {
+            new InterfazAdminPanel().setVisible(true);
+        }
+        else
+        {
+            new InterfazProductos(false).setVisible(true);
+        }
+        dispose();
+    }
+
+    private void abrirRegistro()
+    {
+        new InterfazRegistro().setVisible(true);
+        dispose();
     }
 
     private JPanel crearContenedorCampo(JTextField campo, String etiqueta) {

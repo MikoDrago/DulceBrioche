@@ -57,10 +57,7 @@ public class InterfazProductos extends JFrame {
 
         if (esAdmin) {
             JButton btnVolver = crearBotonEstilizado("Panel", new Color(230, 222, 215), COLOR_TEXTO);
-            btnVolver.addActionListener(e -> {
-                new InterfazAdminPanel().setVisible(true);
-                dispose();
-            });
+            btnVolver.addActionListener(e -> abrirPanelAdmin());
             panelBotonesDerecha.add(btnVolver);
         }
 
@@ -102,17 +99,17 @@ public class InterfazProductos extends JFrame {
         popup.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT, 1));
 
         if (esAdmin) {
-            popup.add(crearItemMenu("Panel de Administrador", e -> { new InterfazAdminPanel().setVisible(true); dispose(); }));
-            popup.add(crearItemMenu("Agregar Producto", e -> { new InterfazAgregarProductos().setVisible(true); dispose(); }));
+            popup.add(crearItemMenu("Panel de Administrador", e -> abrirPanelAdmin()));
+            popup.add(crearItemMenu("Agregar Producto", e -> abrirAgregarProducto()));
         } else {
-            popup.add(crearItemMenu("Mi Perfil", e -> { new InterfazPerfil().setVisible(true); dispose(); }));
-            popup.add(crearItemMenu("Ver Catálogo", e -> { new InterfazProductos(false).setVisible(true); dispose(); }));
-            popup.add(crearItemMenu("Mi Carrito", e -> { new InterfazCarrito().setVisible(true); dispose(); }));
-            popup.add(crearItemMenu("Historial", e -> { new InterfazHistorialPedidos(false).setVisible(true); dispose(); }));
+            popup.add(crearItemMenu("Mi Perfil", e -> abrirPerfil()));
+            popup.add(crearItemMenu("Ver Catálogo", e -> recargarCatalogo()));
+            popup.add(crearItemMenu("Mi Carrito", e -> abrirCarrito()));
+            popup.add(crearItemMenu("Historial", e -> abrirHistorial()));
         }
 
         popup.addSeparator();
-        popup.add(crearItemMenu("Cerrar Sesión", e -> { new InterfazLogin().setVisible(true); dispose(); }));
+        popup.add(crearItemMenu("Cerrar Sesión", e -> cerrarSesion()));
         return popup;
     }
 
@@ -190,10 +187,7 @@ public class InterfazProductos extends JFrame {
         if (esAdmin) {
             JButton btnEditar = crearBotonEstilizado("Editar", COLOR_BOTON_EDITAR, Color.WHITE);
             btnEditar.setPreferredSize(new Dimension(70, 30));
-            btnEditar.addActionListener(e -> {
-                new InterfazModificarProducto(p).setVisible(true);
-                dispose();
-            });
+            btnEditar.addActionListener(e -> abrirModificarProducto(p));
             pBotones.add(btnEditar);
 
             JButton btnEliminar = crearBotonEstilizado("Eliminar", COLOR_BOTON_ELIMINAR, Color.WHITE);
@@ -228,15 +222,57 @@ public class InterfazProductos extends JFrame {
     }
 
     private void agregarAlCarrito(Producto p) {
-        try {
-            Conecta bd = new Conecta();
-            bd.agregarProductoCarrito(Sesion.idUsuario, p.IdProducto, 1);
-            bd.desconectar();
-            JOptionPane.showMessageDialog(this, "¡" + p.NombreProducto + " agregado al carrito!", "Carrito", JOptionPane.INFORMATION_MESSAGE);
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, "Error al agregar al carrito.", "Error", JOptionPane.ERROR_MESSAGE);
-            ex.printStackTrace();
-        }
+        Conecta bd = new Conecta();
+        bd.agregarProductoCarrito(Sesion.idUsuario, p.IdProducto, 1);
+        bd.desconectar();
+        JOptionPane.showMessageDialog(this, "¡" + p.NombreProducto + " agregado al carrito!", "Carrito", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void agregarDesdeDetalle(Producto p, JDialog dialog) {
+        agregarAlCarrito(p);
+        dialog.dispose();
+    }
+
+    // --- Navegacion ---
+    private void abrirPanelAdmin() {
+        new InterfazAdminPanel().setVisible(true);
+        dispose();
+    }
+
+    private void abrirAgregarProducto() {
+        new InterfazAgregarProductos().setVisible(true);
+        dispose();
+    }
+
+    private void abrirModificarProducto(Producto p) {
+        new InterfazModificarProducto(p).setVisible(true);
+        dispose();
+    }
+
+    private void abrirPerfil() {
+        new InterfazPerfil().setVisible(true);
+        dispose();
+    }
+
+    private void abrirCarrito() {
+        new InterfazCarrito().setVisible(true);
+        dispose();
+    }
+
+    private void abrirHistorial() {
+        new InterfazHistorialPedidos(false).setVisible(true);
+        dispose();
+    }
+
+    private void recargarCatalogo() {
+        cargarProductosBD();
+        cargarProductosEnPantalla();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
     
     private void accionEliminarProducto(Producto p) {
@@ -257,8 +293,7 @@ public class InterfazProductos extends JFrame {
             bd.desconectar();
 
             JOptionPane.showMessageDialog(this, "Producto eliminado correctamente del catálogo.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
-            cargarProductosBD();
-            cargarProductosEnPantalla();
+            recargarCatalogo();
         }
     }
 
@@ -307,10 +342,7 @@ public class InterfazProductos extends JFrame {
 
         if (!esAdmin) {
             JButton btnAdd = crearBotonEstilizado("Agregar al Carrito", COLOR_TITULO, Color.WHITE);
-            btnAdd.addActionListener(e -> {
-                agregarAlCarrito(p);
-                dialog.dispose();
-            });
+            btnAdd.addActionListener(e -> agregarDesdeDetalle(p, dialog));
             pContent.add(btnAdd);
         }
 

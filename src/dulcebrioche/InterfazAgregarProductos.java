@@ -7,7 +7,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import javax.imageio.ImageIO;
 import javax.swing.filechooser.FileNameExtensionFilter;
-
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -184,57 +183,10 @@ public class InterfazAgregarProductos extends JFrame {
         panelBotones.setOpaque(false);
 
         JButton btnRegresar = crearBotonEstilizado("Regresar al Panel", new Color(230, 222, 215), COLOR_TEXTO);
-        btnRegresar.addActionListener(e -> {
-            new InterfazAdminPanel().setVisible(true); // Abre el Panel de Control del Administrador
-            dispose();                                // Cierra la ventana actual de Agregar Productos
-        });
+        btnRegresar.addActionListener(e -> regresarAlPanel());
 
         JButton btnGuardar = crearBotonEstilizado("Guardar Producto", COLOR_TITULO, Color.WHITE);
-        btnGuardar.addActionListener(e -> {
-
-try
-    {
-        if(txtNombreProducto.getText().trim().isEmpty()|| txtPrecio.getText().trim().isEmpty())
-        {
-            JOptionPane.showMessageDialog(null,"Complete los campos obligatorios");
-
-            return;
-        }
-
-        Producto p = new Producto();
-
-        p.setNombreProducto(txtNombreProducto.getText());
-        p.setCategoria(cbCategoria.getSelectedItem().toString());
-        p.setPrecio(Double.parseDouble(txtPrecio.getText()));
-        p.setStock(Integer.parseInt(txtStock.getText()));
-        p.setDiasAnticipacion(Integer.parseInt(txtDiasAnticipacion.getText()));
-        p.setDescripcion(txtDescripcion.getText());
-
-        Conecta bd = new Conecta();
-
-        bd.insertarProducto(p,imagenes);
-        bd.desconectar();
-
-        JOptionPane.showMessageDialog(null,"Producto registrado correctamente");
-
-        new InterfazProductos(true).setVisible(true);
-        dispose();
-    }
-    catch(NumberFormatException ex)
-    {
-        JOptionPane.showMessageDialog(
-                null,
-                "Precio, Stock y Días deben ser valores numéricos");
-    }
-    catch(Exception ex)
-    {
-        ex.printStackTrace();
-
-        JOptionPane.showMessageDialog(
-                null,
-                "Error al registrar el producto");
-    }
-});
+        btnGuardar.addActionListener(e -> guardarProducto());
 
         panelBotones.add(btnRegresar);
         panelBotones.add(btnGuardar);
@@ -242,6 +194,48 @@ try
 
         panelBase.add(panelTarjeta);
         add(panelBase);
+    }
+
+//* Arma el Producto y lo inserta (transaccion con commit/rollback en Conecta)
+    private void guardarProducto()
+    {
+        if(!validarFormulario())
+        {
+            return;
+        }
+
+        Producto p = new Producto();
+        try
+        {
+            p.setNombreProducto(txtNombreProducto.getText());
+            p.setCategoria(cbCategoria.getSelectedItem().toString());
+            p.setPrecio(Double.parseDouble(txtPrecio.getText()));
+            p.setStock(Integer.parseInt(txtStock.getText()));
+            p.setDiasAnticipacion(Integer.parseInt(txtDiasAnticipacion.getText()));
+            p.setDescripcion(txtDescripcion.getText());
+        }
+        catch(NumberFormatException ex)
+        {
+            JOptionPane.showMessageDialog(this,"Precio, Stock y Días deben ser valores numéricos");
+            return;
+        }
+
+        Conecta bd = new Conecta();
+        bd.insertarProducto(p,imagenes);
+        bd.desconectar();
+
+        JOptionPane.showMessageDialog(this,"Producto registrado correctamente");
+        abrirCatalogoAdmin();
+    }
+
+    private void regresarAlPanel() {
+        new InterfazAdminPanel().setVisible(true);
+        dispose();
+    }
+
+    private void abrirCatalogoAdmin() {
+        new InterfazProductos(true).setVisible(true);
+        dispose();
     }
 
     private JPanel crearContenedorCampo(JTextField campo, String etiqueta) {

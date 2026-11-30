@@ -45,10 +45,7 @@ public class InterfazModificarProducto extends JFrame {
         lblTitulo.setForeground(COLOR_TITULO);
 
         JButton btnVolver = crearBotonEstilizado("Volver", new Color(230, 222, 215), COLOR_TEXTO, 100, 32);
-        btnVolver.addActionListener(e -> {
-            new InterfazProductos(true).setVisible(true);
-            dispose();
-        });
+        btnVolver.addActionListener(e -> volverAlCatalogo());
 
         panelHeader.add(lblTitulo, BorderLayout.WEST);
         panelHeader.add(btnVolver, BorderLayout.EAST);
@@ -232,61 +229,24 @@ public class InterfazModificarProducto extends JFrame {
         producto.setStock(Integer.parseInt(txtStock.getText()));
         producto.setDiasAnticipacion(Integer.parseInt(txtDiasAnticipacion.getText()));
         producto.setDescripcion(txtDescripcion.getText());
-
-        Conecta bd = new Conecta();
-
-try
-{
-    bd.actualizarProducto(
-            producto,
-            imagenBytes);
-
-    JOptionPane.showMessageDialog(
-            this,
-            "Producto actualizado correctamente");
-
-    new InterfazProductos(true)
-            .setVisible(true);
-
-    dispose();
-}
-catch(RuntimeException e)
-{
-    JOptionPane.showMessageDialog(
-            this,
-            e.getMessage(),
-            "Error",
-            JOptionPane.ERROR_MESSAGE);
-}
-finally
-{
-    bd.desconectar();
-}
-
     }
     catch(NumberFormatException ex)
     {
-        JOptionPane.showMessageDialog(
-                this,"Precio, stock y días deben ser numéricos.");
-    }
-    catch(Exception ex)
-    {
-        ex.printStackTrace();
-        JOptionPane.showMessageDialog(this,"Error al actualizar el producto.");
+        JOptionPane.showMessageDialog(this,"Precio, stock y días deben ser numéricos.");
+        return;
     }
 
-        if (txtNombre.getText().trim().isEmpty() || txtPrecio.getText().trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Por favor completa los campos obligatorios.", "Aviso", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        
-        try {
-            JOptionPane.showMessageDialog(this, "¡Producto actualizado correctamente!", "Éxito", JOptionPane.INFORMATION_MESSAGE);
-            new InterfazProductos(true).setVisible(true);
-            dispose();
-        } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this, "Verifica que Precio, Stock y Días sean números válidos.", "Error de formato", JOptionPane.ERROR_MESSAGE);
-        }
+    Conecta bd = new Conecta();
+    bd.actualizarProducto(producto, imagenBytes);
+    bd.desconectar();
+
+    JOptionPane.showMessageDialog(this,"Producto actualizado correctamente");
+    volverAlCatalogo();
+    }
+
+    private void volverAlCatalogo() {
+        new InterfazProductos(true).setVisible(true);
+        dispose();
     }
 
     private JButton crearBotonEstilizado(String texto, Color bg, Color fg, int ancho, int alto) {

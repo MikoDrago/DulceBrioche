@@ -172,13 +172,10 @@ public class InterfazRegistro extends JFrame {
         popup.addSeparator();
 
         JMenuItem itemProductos = new JMenuItem("Ver Catálogo de Productos");
-        itemProductos.addActionListener(e -> new InterfazProductos().setVisible(true));
+        itemProductos.addActionListener(e -> abrirCatalogo());
 
         JMenuItem itemLogin = new JMenuItem("  🔑  Iniciar sesión");
-        itemLogin.addActionListener(e -> {
-            new InterfazLogin().setVisible(true);
-            dispose();
-        });
+        itemLogin.addActionListener(e -> abrirLogin());
 
         JMenuItem itemRegistro = new JMenuItem("Registrarse");
 
@@ -236,17 +233,10 @@ public class InterfazRegistro extends JFrame {
         panel.add(gridCampos, BorderLayout.CENTER);
 
         JButton btnSiguiente = crearBotonEstilizado("Siguiente paso", COLOR_BOTON_PRIMARIO, Color.WHITE);
-        btnSiguiente.addActionListener(e -> {
-            if (validarCamposPaso1()) {
-                cardLayout.show(panelContenedorCards, "Paso2");
-            }
-        });
-        
+        btnSiguiente.addActionListener(e -> irPaso2());
+
         JButton btnIniciarSesion = crearBotonEstilizado("IniciarSesion", COLOR_BOTON_PRIMARIO,Color.WHITE);
-        btnIniciarSesion.addActionListener(e -> {
-            new InterfazLogin().setVisible(true);
-            dispose();
-        });
+        btnIniciarSesion.addActionListener(e -> abrirLogin());
 
         JPanel pBoton = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 0));
         pBoton.setOpaque(false);
@@ -289,57 +279,84 @@ public class InterfazRegistro extends JFrame {
         panelBotones.setOpaque(false);
 
         JButton btnAtras = crearBotonEstilizado("Regresar", new Color(230, 222, 215), COLOR_TEXTO);
-        btnAtras.addActionListener(e -> cardLayout.show(panelContenedorCards, "Paso1"));
+        btnAtras.addActionListener(e -> irPaso1());
 
         JButton btnGuardar = crearBotonEstilizado("Guardar Registro", COLOR_TITULO, Color.WHITE);
-        btnGuardar.addActionListener(e -> {
- if(validarCamposPaso2())
-    {
-        try
-        {
-            Conecta bd = new Conecta();
-
-            Persona p = new Persona();
-
-            p.setNombre(txtNombre.getText());
-            p.setApellidoPaterno(txtApellidoPaterno.getText());
-            p.setApellidoMaterno(txtApellidoMaterno.getText());
-            p.setTelefono(txtTelefono.getText());
-            p.setCalle(txtCalle.getText());
-            p.setNumeroExterior(txtNumeroExterior.getText());
-            p.setNumeroInterior(txtNumeroInterior.getText());
-            p.setColonia(txtColonia.getText());
-            p.setCiudad(txtCiudad.getText());
-            p.setEstado(txtEstado.getText());
-            p.setCodigoPostal(txtCodigoPostal.getText());
-
-            Usuario u = new Usuario();
-
-            // Cliente
-            u.setIdRol(2);
-            u.setUsuario(txtUsuario.getText());
-            u.setCorreo(txtCorreo.getText());
-            u.setContrasena(new String(txtContrasena.getPassword()));
-
-            bd.InsertPersonaUsuario(p,u);
-            JOptionPane.showMessageDialog(null,"Registro completado correctamente");
-            bd.desconectar();
-        }
-        catch(Exception ex)
-        {
-            ex.printStackTrace();
-            JOptionPane.showMessageDialog(null,"Error al registrar");
-        }
-    }
-    InterfazPerfil perfil = new InterfazPerfil();
-    perfil.setVisible(true);
-});
+        btnGuardar.addActionListener(e -> guardarRegistro());
 
         panelBotones.add(btnAtras);
         panelBotones.add(btnGuardar);
         panel.add(panelBotones, BorderLayout.SOUTH);
 
         return panel;
+    }
+
+//* Arma Persona y Usuario y los inserta (transaccion con commit/rollback en Conecta)
+    private void guardarRegistro()
+    {
+        if(!validarCamposPaso2())
+        {
+            return;
+        }
+
+        Persona p = new Persona();
+        p.setNombre(txtNombre.getText());
+        p.setApellidoPaterno(txtApellidoPaterno.getText());
+        p.setApellidoMaterno(txtApellidoMaterno.getText());
+        p.setTelefono(txtTelefono.getText());
+        p.setCalle(txtCalle.getText());
+        p.setNumeroExterior(txtNumeroExterior.getText());
+        p.setNumeroInterior(txtNumeroInterior.getText());
+        p.setColonia(txtColonia.getText());
+        p.setCiudad(txtCiudad.getText());
+        p.setEstado(txtEstado.getText());
+        p.setCodigoPostal(txtCodigoPostal.getText());
+
+        Usuario u = new Usuario();
+        u.setIdRol(Sesion.ROL_CLIENTE);
+        u.setUsuario(txtUsuario.getText());
+        u.setCorreo(txtCorreo.getText());
+        u.setContrasena(new String(txtContrasena.getPassword()));
+
+        Conecta bd = new Conecta();
+        bd.InsertPersonaUsuario(p,u);
+        bd.desconectar();
+
+        JOptionPane.showMessageDialog(this,"Registro completado correctamente. Ya puedes iniciar sesión.");
+        abrirLogin();
+    }
+
+    private void irPaso1() {
+        cardLayout.show(panelContenedorCards, "Paso1");
+    }
+
+    private void irPaso2() {
+        if (validarCamposPaso1()) {
+            cardLayout.show(panelContenedorCards, "Paso2");
+        }
+    }
+
+    private void abrirLogin() {
+        new InterfazLogin().setVisible(true);
+        dispose();
+    }
+
+    private void abrirCatalogo() {
+        new InterfazProductos().setVisible(true);
+    }
+
+//* Muestra u oculta la contraseña del campo indicado
+    private void alternarVisibilidad(JPasswordField campoPass, JButton btnOjo, int tipoCampo) {
+        boolean ver;
+        if (tipoCampo == 1) {
+            verContrasena = !verContrasena;
+            ver = verContrasena;
+        } else {
+            verConfirmarContrasena = !verConfirmarContrasena;
+            ver = verConfirmarContrasena;
+        }
+        campoPass.setEchoChar(ver ? (char) 0 : '•');
+        btnOjo.setText(ver ? "🙈" : "👁");
     }
 
     private JPanel crearContenedorCampo(JTextField campo, String etiqueta) {
@@ -403,27 +420,7 @@ public class InterfazRegistro extends JFrame {
         btnOjo.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnOjo.setPreferredSize(new Dimension(35, 30));
 
-        btnOjo.addActionListener(e -> {
-            if (tipoCampo == 1) {
-                verContrasena = !verContrasena;
-                if (verContrasena) {
-                    campoPass.setEchoChar((char) 0); //Muestra el texto plano
-                    btnOjo.setText("🙈");
-                } else {
-                    campoPass.setEchoChar('•'); //Oculta la contraseña
-                    btnOjo.setText("👁");
-                }
-            } else {
-                verConfirmarContrasena = !verConfirmarContrasena;
-                if (verConfirmarContrasena) {
-                    campoPass.setEchoChar((char) 0);
-                    btnOjo.setText("🙈");
-                } else {
-                    campoPass.setEchoChar('•');
-                    btnOjo.setText("👁");
-                }
-            }
-        });
+        btnOjo.addActionListener(e -> alternarVisibilidad(campoPass, btnOjo, tipoCampo));
 
         panelInputWrap.add(campoPass, BorderLayout.CENTER);
         panelInputWrap.add(btnOjo, BorderLayout.EAST);

@@ -3,6 +3,7 @@ package dulcebrioche;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
+import java.util.ArrayList;
 import java.awt.*;
 import javax.swing.*;
 
@@ -61,11 +62,7 @@ public class InterfazHistorialPedidos extends JFrame {
         panelDerechaHeader.setOpaque(false);
 
         JButton btnVolver = botonEstilizado("Volver", new Color(230, 222, 215), COLOR_TEXTO, 95, 32);
-        btnVolver.addActionListener(e -> {
-            if (esAdmin) new InterfazAdminPanel().setVisible(true);
-            else new InterfazProductos(false).setVisible(true);
-            dispose();
-        });
+        btnVolver.addActionListener(e -> volver());
 
         JLabel lblMarca = new JLabel("Dulce Brioche", SwingConstants.RIGHT);
         lblMarca.setFont(new Font("Georgia", Font.BOLD, 13));
@@ -115,7 +112,7 @@ public class InterfazHistorialPedidos extends JFrame {
         JButton btnTabCompletados = botonEstilizado("Completados", new Color(230, 222, 215), COLOR_TEXTO, 120, 30);
 
         btnTabTodos.addActionListener(e -> filtrarPorEstatus(""));
-        btnTabPendientes.addActionListener(e -> filtrarPorEstatus("Pendiente|Confirmado|Preparacion|Listo"));
+        btnTabPendientes.addActionListener(e -> filtrarPorEstatus("Pendiente|En Proceso|Listo para Recoger"));
         btnTabCompletados.addActionListener(e -> filtrarPorEstatus("Entregado"));
 
         panelPestanas.add(btnTabTodos);
@@ -172,6 +169,7 @@ public class InterfazHistorialPedidos extends JFrame {
         // Cambio de estatus exclusivo para administrador
         if (esAdmin) {
             JButton btnImprimirVentas = botonEstilizado("Imprimir Ventas", new Color(230, 222, 215), COLOR_TEXTO, 150, 34);
+            btnImprimirVentas.addActionListener(e -> imprimirVentasCliente());
 
             JButton btnCambiarEstatus = botonEstilizado("Cambiar Estatus", COLOR_BOTON_PRIMARIO, Color.WHITE, 150, 34);
             btnCambiarEstatus.addActionListener(e -> cambiarEstatusPedidoAdmin());
@@ -283,36 +281,101 @@ public class InterfazHistorialPedidos extends JFrame {
         int modelRow = tablaPedidos.convertRowIndexToModel(row);
         int idPedido = Integer.parseInt(modeloTabla.getValueAt(modelRow, 0).toString());
 
-        String[] opciones = {
-            "Pendiente",
-            "Confirmado",
-            "Preparacion",
-            "Listo",
-            "Entregado",
-            "Cancelado"
-        };
+        Conecta bd = new Conecta();
+        String[] opciones = bd.obtenerEstadosPedido().toArray(new String[0]);
+        if (opciones.length == 0) {
+            bd.desconectar();
+            JOptionPane.showMessageDialog(this, "No se pudieron cargar los estados.", "Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
         String seleccion = (String) JOptionPane.showInputDialog(this,"Selecciona el nuevo estatus:","Estado del Pedido",JOptionPane.QUESTION_MESSAGE,null, opciones, opciones[0]);
         if (seleccion == null) {
+            bd.desconectar();
             return;
         }
-        try {
-            int idEstado = 1;
-            switch (seleccion) {
-                case "Pendiente": idEstado = 1; break;
-                case "Confirmado": idEstado = 2; break;
-                case "Preparacion": idEstado = 3; break;
-                case "Listo": idEstado = 4; break;
-                case "Entregado": idEstado = 5; break;
-                case "Cancelado": idEstado = 6; break;
+
+        int idEstado = bd.obtenerIdEstado(seleccion);
+        bd.actualizarEstadoPedido(idPedido, idEstado);
+        bd.desconectar();
+        cargarDatos();
+
+        JOptionPane.showMessageDialog(this, "Estado actualizado con éxito.");
+    }
+
+//* Pide un cliente y genera el PDF con todas sus compras
+    private void imprimirVentasCliente() {
+        Conecta bd = new Conecta();
+        ArrayList<String[]> clientes = bd.obtenerClientes();
+        bd.desconectar();
+
+        if (clientes.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No hay clientes registrados.");
+            return;
+        }
+
+        ClienteSeleccionable[] opciones = new ClienteSeleccionable[clientes.size()];
+        for (int i = 0; i < clientes.size(); i++) {
+            String[] cliente = clientes.get(i);
+            opciones[i] = new ClienteSeleccionable(Integer.parseInt(cliente[0]), cliente[1]);
+        }
+
+        ClienteSeleccionable seleccionado = (ClienteSeleccionable) JOptionPane.showInputDialog(
+            this,
+            "Selecciona el cliente:",
+            "Imprimir recibo de compras",
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            opciones,
+            opciones[0]
+        );
+
+        if (seleccionado == null) {
+            return;
+        }
+
+        // [IdPedido, Fecha, Estatus, Total] -> se le agrega la lista de productos
+        bd = new Conecta();
+        ArrayList<String[]> ventas = new ArrayList<>();
+        for (String[] pedido : bd.obtenerPedidosCliente(seleccionado.id)) {
+            int idPedido = Integer.parseInt(pedido[0]);
+            ventas.add(new String[]{pedido[0], pedido[1], pedido[2], pedido[3], describirProductos(bd, idPedido)});
+        }
+        bd.desconectar();
+
+        if (ventas.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "El cliente seleccionado no tiene compras registradas.");
+            return;
+        }
+
+        GenerarPDF.generarReporteVentasCliente(seleccionado.nombre, ventas);
+    }
+
+//* Arma el texto "2 x Pastel, 1 x Galletas" con el detalle del pedido
+    private String describirProductos(Conecta bd, int idPedido) {
+        StringBuilder productos = new StringBuilder();
+        for (String[] detalle : bd.obtenerDetallePedidoTabla(idPedido)) {
+            if (productos.length() > 0) {
+                productos.append(", ");
             }
-            Conecta bd = new Conecta();
-            bd.actualizarEstadoPedido(idPedido, idEstado);
-            bd.desconectar();
-            cargarDatos();
-            JOptionPane.showMessageDialog(this, "Estado actualizado con éxito.");
-        } catch (Exception e) {
-            e.printStackTrace();
+            productos.append(detalle[1]).append(" x ").append(detalle[0]);
+        }
+        return productos.length() > 0 ? productos.toString() : "Sin detalle";
+    }
+
+//* Opcion de la lista de clientes (el combo muestra el nombre)
+    private static class ClienteSeleccionable {
+        private final int id;
+        private final String nombre;
+
+        ClienteSeleccionable(int id, String nombre) {
+            this.id = id;
+            this.nombre = nombre;
+        }
+
+        @Override
+        public String toString() {
+            return nombre;
         }
     }
 
@@ -323,22 +386,22 @@ public class InterfazHistorialPedidos extends JFrame {
 
         if (esAdmin) {
             JMenuItem itemAdmin = new JMenuItem("  🛠️  Panel de Administrador");
-            itemAdmin.addActionListener(e -> { new InterfazAdminPanel().setVisible(true); dispose(); });
+            itemAdmin.addActionListener(e -> abrirPanelAdmin());
 
             JMenuItem itemProductos = new JMenuItem("  📋  Ver Productos");
-            itemProductos.addActionListener(e -> { new InterfazProductos(true).setVisible(true); dispose(); });
+            itemProductos.addActionListener(e -> abrirProductos(true));
 
             popup.add(itemAdmin);
             popup.add(itemProductos);
         } else {
             JMenuItem itemPerfil = new JMenuItem("  👤  Mi Perfil");
-            itemPerfil.addActionListener(e -> { new InterfazPerfil().setVisible(true); dispose(); });
+            itemPerfil.addActionListener(e -> abrirPerfil());
 
             JMenuItem itemCatalogo = new JMenuItem("  🎂  Ver Catálogo");
-            itemCatalogo.addActionListener(e -> { new InterfazProductos(false).setVisible(true); dispose(); });
+            itemCatalogo.addActionListener(e -> abrirProductos(false));
 
             JMenuItem itemCarrito = new JMenuItem("  🛒  Mi Carrito");
-            itemCarrito.addActionListener(e -> { new InterfazCarrito().setVisible(true); dispose(); });
+            itemCarrito.addActionListener(e -> abrirCarrito());
 
             popup.add(itemPerfil);
             popup.add(itemCatalogo);
@@ -346,10 +409,42 @@ public class InterfazHistorialPedidos extends JFrame {
         }
         popup.addSeparator();
         JMenuItem itemCerrarSesion = new JMenuItem("  🚪  Cerrar Sesión");
-        itemCerrarSesion.addActionListener(e -> { new InterfazLogin().setVisible(true); dispose(); });
+        itemCerrarSesion.addActionListener(e -> cerrarSesion());
         popup.add(itemCerrarSesion);
 
         return popup;
+    }
+
+    // --- Navegacion ---
+    private void volver() {
+        if (esAdmin) abrirPanelAdmin();
+        else abrirProductos(false);
+    }
+
+    private void abrirPanelAdmin() {
+        new InterfazAdminPanel().setVisible(true);
+        dispose();
+    }
+
+    private void abrirProductos(boolean modoAdmin) {
+        new InterfazProductos(modoAdmin).setVisible(true);
+        dispose();
+    }
+
+    private void abrirPerfil() {
+        new InterfazPerfil().setVisible(true);
+        dispose();
+    }
+
+    private void abrirCarrito() {
+        new InterfazCarrito().setVisible(true);
+        dispose();
+    }
+
+    private void cerrarSesion() {
+        Sesion.cerrarSesion();
+        new InterfazLogin().setVisible(true);
+        dispose();
     }
 
     private JButton botonEstilizado(String texto, Color bg, Color fg, int ancho, int alto) {

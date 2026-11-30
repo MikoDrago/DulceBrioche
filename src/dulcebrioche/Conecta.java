@@ -29,7 +29,7 @@ public class Conecta {
         try {
             // Cargar el driver correcto
             Class.forName("com.mysql.cj.jdbc.Driver");
-            String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            String url = ConfiguracionBD.obtenerUrl();
             String user = ConfiguracionBD.obtenerValor("DB_ADMIN_USER");
             String password = ConfiguracionBD.obtenerValor("DB_ADMIN_PASSWORD");
             System.out.println("Usuario: " + user);
@@ -49,22 +49,19 @@ public class Conecta {
 //* Coneccion a cliente (usuario de MySQL brioche_cliente)
     public void ConectarCliente() {
         try {
-            // Cargar el driver correcto
+            
             Class.forName("com.mysql.cj.jdbc.Driver");
-            String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            String url = ConfiguracionBD.obtenerUrl();
             String user = ConfiguracionBD.obtenerValor("DB_CLIENTE_USER");
             String password = ConfiguracionBD.obtenerValor("DB_CLIENTE_PASSWORD");
             System.out.println("Usuario: " + user);
-            if (user == null || user.isBlank() || password == null || password.isBlank()) {
-                throw new SQLException("DB_CLIENTE_USER o DB_CLIENTE_PASSWORD no están definidas en las variables de entorno ni en el archivo .env");
-            }
 
             con = DriverManager.getConnection(url, user, password);
             System.out.println("Conectado a la base de datos en MySQL Server");
         } catch (ClassNotFoundException cnfe) {
             System.out.println("Driver JDBC no encontrado: " + cnfe.getMessage());
         } catch (IOException ioe) {
-            System.out.println("Error al leer el archivo .env: " + ioe.getMessage());
+            System.out.println("Error al leer el archivo .env: " + ioe.getMessage());   
         } catch (SQLException sqle) {
             System.out.println("Error al conectar: " + sqle.getMessage());
         }
@@ -78,7 +75,7 @@ public class Conecta {
             Class.forName("com.mysql.cj.jdbc.Driver");
             
             // URL de conexión: usa ?user=...&password=... en lugar de coma
-            String url = "jdbc:mysql://localhost:3306/reposteria?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            String url = ConfiguracionBD.obtenerUrl();
             String user = "root";
             String password = ConfiguracionBD.obtenerPassword();
             System.out.println("Usuario: " + user);

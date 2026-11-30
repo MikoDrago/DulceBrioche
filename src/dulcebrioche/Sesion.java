@@ -22,7 +22,6 @@ public class Sesion
         return idUsuario > 0;
     }
 
-//* Limpia los datos al cerrar sesion
     public static void cerrarSesion()
     {
         idUsuario = 0;

@@ -14,6 +14,27 @@ public class ConfiguracionBD {
         return obtenerValor("DB_PASSWORD");
     }
 
+//* Arma la URL de conexion con DB_HOST, DB_PORT y DB_NAME del .env
+//* (si no estan definidos usa localhost:3306/reposteria, como antes)
+    public static String obtenerUrl() throws IOException {
+        String host = obtenerValor("DB_HOST");
+        String puerto = obtenerValor("DB_PORT");
+        String baseDatos = obtenerValor("DB_NAME");
+
+        if (host == null || host.isBlank()) {
+            host = "localhost";
+        }
+        if (puerto == null || puerto.isBlank()) {
+            puerto = "3306";
+        }
+        if (baseDatos == null || baseDatos.isBlank()) {
+            baseDatos = "reposteria";
+        }
+
+        return "jdbc:mysql://" + host + ":" + puerto + "/" + baseDatos
+                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+    }
+
 //* Obtiene cualquier valor (ej. DB_ADMIN_USER, DB_CLIENTE_PASSWORD) desde variables de entorno o archivo .env
     public static String obtenerValor(String clave) throws IOException {
         String valor = System.getenv(clave);

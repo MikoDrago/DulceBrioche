@@ -16,7 +16,7 @@ public class DulceBrioche {
      * @param args the command line arguments
      */
     public static void main(String[] args) {
-    SwingUtilities.invokeLater(() -> new InterfazLogin().setVisible(true));
+    SwingUtilities.invokeLater(() -> new InterfazProductos(false).setVisible(true));   // inicia en el catalogo (visitante)
     }
     
 }

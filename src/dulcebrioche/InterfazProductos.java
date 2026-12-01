@@ -12,6 +12,7 @@ public class InterfazProductos extends JFrame {
     private JPanel gridProductos;
     private List<Producto> listaProductos = new ArrayList<>();
     private boolean esAdmin;
+    private boolean esInvitado;   // visitante sin sesion: solo puede ver productos
 
     private final Color COLOR_FONDO_APP = new Color(251, 246, 240);
     private final Color COLOR_TARJETA = Color.WHITE;
@@ -28,6 +29,7 @@ public class InterfazProductos extends JFrame {
 
     public InterfazProductos(boolean esAdmin) {
         this.esAdmin = esAdmin;
+        this.esInvitado = !esAdmin && !Sesion.haySesion();
 
         setTitle("Dulce Brioche - Catálogo de Productos " + (esAdmin ? "[ADMINISTRADOR]" : ""));
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -59,6 +61,14 @@ public class InterfazProductos extends JFrame {
             JButton btnVolver = crearBotonEstilizado("Panel", new Color(230, 222, 215), COLOR_TEXTO);
             btnVolver.addActionListener(e -> abrirPanelAdmin());
             panelBotonesDerecha.add(btnVolver);
+        } else if (esInvitado) {
+            JButton btnRegistrarse = crearBotonEstilizado("Registrarse", new Color(230, 222, 215), COLOR_TEXTO);
+            btnRegistrarse.addActionListener(e -> abrirRegistro());
+            panelBotonesDerecha.add(btnRegistrarse);
+
+            JButton btnIniciarSesion = crearBotonEstilizado("Iniciar Sesión", COLOR_TITULO, Color.WHITE);
+            btnIniciarSesion.addActionListener(e -> abrirLogin());
+            panelBotonesDerecha.add(btnIniciarSesion);
         }
 
         panelHeader.add(btnMenu, BorderLayout.WEST);
@@ -97,6 +107,12 @@ public class InterfazProductos extends JFrame {
         JPopupMenu popup = new JPopupMenu();
         popup.setBackground(COLOR_TARJETA);
         popup.setBorder(BorderFactory.createLineBorder(COLOR_BORDER_INPUT, 1));
+
+        if (esInvitado) {
+            popup.add(crearItemMenu("Iniciar Sesión", e -> abrirLogin()));
+            popup.add(crearItemMenu("Registrarse", e -> abrirRegistro()));
+            return popup;
+        }
 
         if (esAdmin) {
             popup.add(crearItemMenu("Panel de Administrador", e -> abrirPanelAdmin()));
@@ -222,6 +238,10 @@ public class InterfazProductos extends JFrame {
     }
 
     private void agregarAlCarrito(Producto p) {
+        if (esInvitado) {
+            pedirInicioSesion();
+            return;
+        }
         Conecta bd = new Conecta();
         bd.agregarProductoCarrito(Sesion.idUsuario, p.IdProducto, 1);
         bd.desconectar();
@@ -271,8 +291,38 @@ public class InterfazProductos extends JFrame {
 
     private void cerrarSesion() {
         Sesion.cerrarSesion();
+        new InterfazProductos(false).setVisible(true);   // vuelve al catalogo como visitante
+        dispose();
+    }
+
+    private void abrirLogin() {
         new InterfazLogin().setVisible(true);
         dispose();
+    }
+
+    private void abrirRegistro() {
+        new InterfazRegistro().setVisible(true);
+        dispose();
+    }
+
+//* El visitante quiere comprar: se le invita a iniciar sesion o registrarse
+    private void pedirInicioSesion() {
+        String[] opciones = {"Iniciar Sesión", "Registrarme", "Seguir viendo"};
+        int opcion = JOptionPane.showOptionDialog(
+            this,
+            "Para agregar productos al carrito necesitas una cuenta.",
+            "Inicia sesión para comprar",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.INFORMATION_MESSAGE,
+            null,
+            opciones,
+            opciones[0]
+        );
+        if (opcion == 0) {
+            abrirLogin();
+        } else if (opcion == 1) {
+            abrirRegistro();
+        }
     }
     
     private void accionEliminarProducto(Producto p) {

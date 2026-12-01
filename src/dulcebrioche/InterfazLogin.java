@@ -37,8 +37,15 @@ public class InterfazLogin extends JFrame {
 
     public InterfazLogin() {
         setTitle("Dulce Brioche - Iniciar Sesión");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(480, 470);
+        // Al cerrar el login se regresa al catalogo (no se cierra la aplicacion)
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                volverAlCatalogo();
+            }
+        });
+        setSize(480, 500);
         setLocationRelativeTo(null);
         setResizable(false);
 
@@ -62,7 +69,7 @@ public class InterfazLogin extends JFrame {
         };
         panelTarjeta.setLayout(new BoxLayout(panelTarjeta, BoxLayout.Y_AXIS));
         panelTarjeta.setOpaque(false);
-        panelTarjeta.setPreferredSize(new Dimension(380, 380));
+        panelTarjeta.setPreferredSize(new Dimension(380, 410));
         panelTarjeta.setBorder(new EmptyBorder(25, 30, 25, 30));
 
         JLabel lblTitulo = new JLabel("Dulce Brioche");
@@ -103,9 +110,21 @@ public class InterfazLogin extends JFrame {
         btnIrRegistro.setAlignmentX(Component.CENTER_ALIGNMENT);
         btnIrRegistro.addActionListener(e -> abrirRegistro());
 
+        //Botón para regresar al catálogo sin iniciar sesión
+        JButton btnVolverCatalogo = new JButton("← Seguir viendo el catálogo");
+        btnVolverCatalogo.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        btnVolverCatalogo.setForeground(new Color(160, 130, 120));
+        btnVolverCatalogo.setContentAreaFilled(false);
+        btnVolverCatalogo.setBorderPainted(false);
+        btnVolverCatalogo.setFocusPainted(false);
+        btnVolverCatalogo.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnVolverCatalogo.setAlignmentX(Component.CENTER_ALIGNMENT);
+        btnVolverCatalogo.addActionListener(e -> volverAlCatalogo());
+
         panelTarjeta.add(btnLogin);
         panelTarjeta.add(Box.createRigidArea(new Dimension(0, 10)));
         panelTarjeta.add(btnIrRegistro);
+        panelTarjeta.add(btnVolverCatalogo);
 
         panelBase.add(panelTarjeta);
         add(panelBase);
@@ -123,7 +142,7 @@ public class InterfazLogin extends JFrame {
             return;
         }
 
-        Conecta bd = new Conecta();
+        Conecta bd = new Conecta(true);   // login siempre como cliente
         boolean acceso = bd.iniciarSesion(user, pass);
         bd.desconectar();
 
@@ -154,6 +173,12 @@ public class InterfazLogin extends JFrame {
     private void abrirRegistro()
     {
         new InterfazRegistro().setVisible(true);
+        dispose();
+    }
+
+    private void volverAlCatalogo()
+    {
+        new InterfazProductos(false).setVisible(true);
         dispose();
     }
 

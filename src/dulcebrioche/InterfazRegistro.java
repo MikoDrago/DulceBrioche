@@ -73,7 +73,14 @@ public class InterfazRegistro extends JFrame {
 
     public InterfazRegistro() {
         setTitle("Dulce Brioche - Registro de Cliente");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        // Al cerrar el registro se regresa al catalogo (no se cierra la aplicacion)
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                abrirCatalogo();
+            }
+        });
         setSize(840, 690);
         setLocationRelativeTo(null);
         setResizable(false);
@@ -318,7 +325,7 @@ public class InterfazRegistro extends JFrame {
         u.setCorreo(txtCorreo.getText());
         u.setContrasena(new String(txtContrasena.getPassword()));
 
-        Conecta bd = new Conecta();
+        Conecta bd = new Conecta(true);   // registro siempre como cliente
         bd.InsertPersonaUsuario(p,u);
         bd.desconectar();
 
@@ -342,7 +349,8 @@ public class InterfazRegistro extends JFrame {
     }
 
     private void abrirCatalogo() {
-        new InterfazProductos().setVisible(true);
+        new InterfazProductos(false).setVisible(true);   // catalogo como visitante
+        dispose();
     }
 
 //* Muestra u oculta la contraseña del campo indicado

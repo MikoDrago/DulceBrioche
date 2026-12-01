@@ -15,11 +15,24 @@ public class Conecta {
     private Connection con = null;
 
 //* Constructor: se conecta segun el rol de la sesion
+//* Admin -> ConectarAdmin, Cliente -> ConectarCliente, sin sesion (visitante) -> ConectarInvitado
     public Conecta() {
         if (Sesion.esAdmin()) {
             ConectarAdmin();
-        } else {
+        } else if (Sesion.haySesion()) {
             ConectarCliente();
+        } else {
+            ConectarInvitado();
+        }
+
+    }
+
+//* Constructor para login y registro: se conectan como cliente aunque aun no haya sesion
+    public Conecta(boolean comoCliente) {
+        if (comoCliente) {
+            ConectarCliente();
+        } else {
+            Conectar();
         }
 
     }
@@ -67,6 +80,33 @@ public class Conecta {
         }
     }
     
+//* Coneccion a invitado (usuario de MySQL brioche_invitado, solo puede ver productos)
+//* Si aun no esta configurado en el .env, entra como cliente para que el catalogo siga funcionando
+    public void ConectarInvitado() {
+        try {
+
+            Class.forName("com.mysql.cj.jdbc.Driver");
+            String url = ConfiguracionBD.obtenerUrl();
+            String user = ConfiguracionBD.obtenerValor("DB_INVITADO_USER");
+            String password = ConfiguracionBD.obtenerValor("DB_INVITADO_PASSWORD");
+            if (user == null || user.isBlank() || password == null || password.isBlank()) {
+                System.out.println("DB_INVITADO_USER no definido en el .env, se usa el perfil cliente");
+                ConectarCliente();
+                return;
+            }
+            System.out.println("Usuario: " + user);
+
+            con = DriverManager.getConnection(url, user, password);
+            System.out.println("Conectado a la base de datos en MySQL Server");
+        } catch (ClassNotFoundException cnfe) {
+            System.out.println("Driver JDBC no encontrado: " + cnfe.getMessage());
+        } catch (IOException ioe) {
+            System.out.println("Error al leer el archivo .env: " + ioe.getMessage());
+        } catch (SQLException sqle) {
+            System.out.println("Error al conectar: " + sqle.getMessage());
+        }
+    }
+
 //* Método para conectar
     public void Conectar() {
         try {

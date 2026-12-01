@@ -354,7 +354,7 @@ public class InterfazPerfil extends JFrame {
 
     private void cerrarSesion() {
         Sesion.cerrarSesion();
-        new InterfazLogin().setVisible(true);
+        new InterfazProductos(false).setVisible(true);   // vuelve al catalogo como visitante
         dispose();
     }
 

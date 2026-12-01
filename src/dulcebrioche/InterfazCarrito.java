@@ -238,7 +238,7 @@ private void cargarCarritoBD()
 
     private void cerrarSesion() {
         Sesion.cerrarSesion();
-        new InterfazLogin().setVisible(true);
+        new InterfazProductos(false).setVisible(true);   // vuelve al catalogo como visitante
         dispose();
     }
     private void eliminarSeleccionado()

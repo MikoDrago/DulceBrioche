@@ -1,0 +1,282 @@
+# Dulce Brioche — Creación de la base de datos
+
+Copia todo el bloque y ejecútalo en MySQL Workbench conectado como `root` (botón ⚡).
+
+Antes de ejecutar cambia:
+- `ContraseñaAdmin`, `ContraseñaCliente` y `ContraseñaInvitado` por tus contraseñas (las mismas que pondrás en el `.env`).
+- `192.168.1.%` por tu red (la IP de la PC principal sin el último número, ver `ipconfig`).
+
+> ⚠️ El script empieza con `DROP DATABASE`: borra todos los datos existentes.
+
+```sql
+-- =====================================================================
+--  DULCE BRIOCHE - SCRIPT COMPLETO
+--  1) Base de datos y tablas   2) Datos iniciales   3) Usuarios MySQL
+-- =====================================================================
+
+DROP DATABASE IF EXISTS reposteria;
+CREATE DATABASE reposteria;
+USE reposteria;
+
+-- =========================
+-- TABLA ROLES
+-- =========================
+CREATE TABLE Roles
+(
+    IdRol INT AUTO_INCREMENT PRIMARY KEY,
+    NombreRol VARCHAR(50) NOT NULL UNIQUE
+);
+
+-- =========================
+-- TABLA PERSONAS
+-- =========================
+CREATE TABLE Personas
+(
+    IdPersona INT AUTO_INCREMENT PRIMARY KEY,
+    Nombre VARCHAR(100) NOT NULL,
+    ApellidoPaterno VARCHAR(100) NOT NULL,
+    ApellidoMaterno VARCHAR(100),
+    Telefono VARCHAR(20) NOT NULL,
+    Calle VARCHAR(150) NOT NULL,
+    NumeroExterior VARCHAR(20) NOT NULL,
+    NumeroInterior VARCHAR(20),
+    Colonia VARCHAR(100) NOT NULL,
+    Ciudad VARCHAR(100) NOT NULL,
+    Estado VARCHAR(100) NOT NULL,
+    CodigoPostal VARCHAR(10) NOT NULL
+);
+
+-- =========================
+-- TABLA USUARIOS
+-- =========================
+CREATE TABLE Usuarios
+(
+    IdUsuario INT AUTO_INCREMENT PRIMARY KEY,
+    IdPersona INT NOT NULL,
+    IdRol INT NOT NULL,
+    NombreUsuario VARCHAR(100) NOT NULL UNIQUE,
+    CorreoElectronico VARCHAR(150) NOT NULL UNIQUE,
+    Contrasena VARCHAR(255) NOT NULL,
+    Activo BOOLEAN NOT NULL DEFAULT TRUE,
+
+    CONSTRAINT FK_Usuarios_Personas
+        FOREIGN KEY(IdPersona)
+        REFERENCES Personas(IdPersona)
+        ON DELETE CASCADE,
+
+    CONSTRAINT FK_Usuarios_Roles
+        FOREIGN KEY(IdRol)
+        REFERENCES Roles(IdRol)
+);
+
+-- =========================
+-- TABLA PRODUCTOS
+-- =========================
+CREATE TABLE Productos
+(
+    IdProducto INT AUTO_INCREMENT PRIMARY KEY,
+    NombreProducto VARCHAR(150) NOT NULL,
+    Categoria VARCHAR(100) NOT NULL,
+    Precio DECIMAL(10,2) NOT NULL CHECK (Precio > 0),
+    Stock INT NOT NULL CHECK (Stock >= 0),
+    DiasAnticipacion INT NOT NULL CHECK (DiasAnticipacion >= 0),
+    Descripcion TEXT
+);
+
+-- =========================
+-- TABLA IMAGENES PRODUCTO
+-- =========================
+CREATE TABLE ImagenesProducto
+(
+    IdImagen INT AUTO_INCREMENT PRIMARY KEY,
+    IdProducto INT NOT NULL,
+    Imagen LONGBLOB NOT NULL,
+
+    CONSTRAINT FK_Imagenes_Producto
+        FOREIGN KEY(IdProducto)
+        REFERENCES Productos(IdProducto)
+        ON DELETE CASCADE
+);
+
+-- =========================
+-- TABLA CARRITO
+-- =========================
+CREATE TABLE Carrito
+(
+    IdCarrito INT AUTO_INCREMENT PRIMARY KEY,
+    IdUsuario INT NOT NULL UNIQUE,
+
+    CONSTRAINT FK_Carrito_Usuario
+        FOREIGN KEY(IdUsuario)
+        REFERENCES Usuarios(IdUsuario)
+        ON DELETE CASCADE
+);
+
+-- =========================
+-- DETALLE CARRITO
+-- =========================
+CREATE TABLE DetalleCarrito
+(
+    IdDetalleCarrito INT AUTO_INCREMENT PRIMARY KEY,
+    IdCarrito INT NOT NULL,
+    IdProducto INT NOT NULL,
+    Cantidad INT NOT NULL CHECK (Cantidad > 0),
+
+    CONSTRAINT UQ_Carrito_Producto UNIQUE (IdCarrito, IdProducto),
+
+    CONSTRAINT FK_DetalleCarrito_Carrito
+        FOREIGN KEY(IdCarrito)
+        REFERENCES Carrito(IdCarrito)
+        ON DELETE CASCADE,
+
+    CONSTRAINT FK_DetalleCarrito_Producto
+        FOREIGN KEY(IdProducto)
+        REFERENCES Productos(IdProducto)
+        ON DELETE CASCADE
+);
+
+-- =========================
+-- ESTADOS PEDIDO
+-- =========================
+CREATE TABLE EstadosPedido
+(
+    IdEstado INT AUTO_INCREMENT PRIMARY KEY,
+    NombreEstado VARCHAR(50) NOT NULL UNIQUE
+);
+
+-- =========================
+-- PEDIDOS
+-- =========================
+CREATE TABLE Pedidos
+(
+    IdPedido INT AUTO_INCREMENT PRIMARY KEY,
+    IdUsuario INT NOT NULL,
+    FechaPedido TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    Total DECIMAL(10,2) NOT NULL CHECK (Total >= 0),
+    IdEstado INT NOT NULL,
+
+    CONSTRAINT FK_Pedidos_Usuario
+        FOREIGN KEY(IdUsuario)
+        REFERENCES Usuarios(IdUsuario),
+
+    CONSTRAINT FK_Pedidos_Estado
+        FOREIGN KEY(IdEstado)
+        REFERENCES EstadosPedido(IdEstado)
+);
+
+-- =========================
+-- DETALLE PEDIDO
+-- =========================
+CREATE TABLE DetallePedido
+(
+    IdDetallePedido INT AUTO_INCREMENT PRIMARY KEY,
+    IdPedido INT NOT NULL,
+    IdProducto INT NOT NULL,
+    Cantidad INT NOT NULL CHECK (Cantidad > 0),
+    PrecioUnitario DECIMAL(10,2) NOT NULL,
+
+    CONSTRAINT FK_DetallePedido_Pedido
+        FOREIGN KEY(IdPedido)
+        REFERENCES Pedidos(IdPedido)
+        ON DELETE CASCADE,
+
+    CONSTRAINT FK_DetallePedido_Producto
+        FOREIGN KEY(IdProducto)
+        REFERENCES Productos(IdProducto)
+);
+
+-- =====================================================================
+--  2) DATOS INICIALES
+--  (el orden importa: IdRol 1 = Admin, 2 = Cliente; IdEstado 1 = Pendiente)
+-- =====================================================================
+INSERT INTO Roles (NombreRol)
+VALUES ('Administrador'), ('Cliente');
+
+INSERT INTO EstadosPedido (NombreEstado)
+VALUES ('Pendiente'), ('En Proceso'), ('Listo para Recoger'), ('Entregado'), ('Cancelado');
+
+-- Administrador inicial (login en la app: admin / admin123)
+INSERT INTO Personas
+(Nombre, ApellidoPaterno, ApellidoMaterno, Telefono, Calle, NumeroExterior,
+ NumeroInterior, Colonia, Ciudad, Estado, CodigoPostal)
+VALUES
+('Administrador', 'Sistema', '', '0000000000', 'Principal', '1',
+ '', 'Centro', 'Durango', 'Durango', '34000');
+
+INSERT INTO Usuarios
+(IdPersona, IdRol, NombreUsuario, CorreoElectronico, Contrasena, Activo)
+VALUES
+(1, 1, 'admin', 'admin@dulcebrioche.com', 'admin123', TRUE);
+
+-- =====================================================================
+--  3) USUARIOS DE MYSQL (los que usa la app en el .env)
+--  'localhost'   = la app corriendo en la PC principal
+--  '192.168.1.%' = la app corriendo en otras PCs de la misma red
+-- =====================================================================
+
+-- ===== ADMIN: control total de la base =====
+CREATE USER IF NOT EXISTS 'brioche_admin'@'localhost'   IDENTIFIED BY 'ContraseñaAdmin';
+CREATE USER IF NOT EXISTS 'brioche_admin'@'192.168.1.%' IDENTIFIED BY 'ContraseñaAdmin';
+
+GRANT ALL PRIVILEGES ON reposteria.* TO 'brioche_admin'@'localhost', 'brioche_admin'@'192.168.1.%';
+
+-- ===== CLIENTE: login, registro, carrito y pedidos =====
+CREATE USER IF NOT EXISTS 'brioche_cliente'@'localhost'   IDENTIFIED BY 'ContraseñaCliente';
+CREATE USER IF NOT EXISTS 'brioche_cliente'@'192.168.1.%' IDENTIFIED BY 'ContraseñaCliente';
+
+GRANT SELECT         ON reposteria.Productos        TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT UPDATE (Stock) ON reposteria.Productos        TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT         ON reposteria.ImagenesProducto TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT         ON reposteria.EstadosPedido    TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON reposteria.Personas       TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT, UPDATE         ON reposteria.Usuarios       TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON reposteria.Carrito        TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON reposteria.DetalleCarrito TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT ON reposteria.Pedidos       TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+GRANT SELECT, INSERT ON reposteria.DetallePedido TO 'brioche_cliente'@'localhost', 'brioche_cliente'@'192.168.1.%';
+
+-- ===== INVITADO: visitantes sin sesion, solo ven productos =====
+CREATE USER IF NOT EXISTS 'brioche_invitado'@'localhost'   IDENTIFIED BY 'ContraseñaInvitado';
+CREATE USER IF NOT EXISTS 'brioche_invitado'@'192.168.1.%' IDENTIFIED BY 'ContraseñaInvitado';
+
+GRANT SELECT ON reposteria.Productos        TO 'brioche_invitado'@'localhost', 'brioche_invitado'@'192.168.1.%';
+GRANT SELECT ON reposteria.ImagenesProducto TO 'brioche_invitado'@'localhost', 'brioche_invitado'@'192.168.1.%';
+
+FLUSH PRIVILEGES;
+
+-- =====================================================================
+--  4) COMPROBACION (deben salir 6 usuarios)
+-- =====================================================================
+SELECT user, host FROM mysql.user WHERE user LIKE 'brioche%' ORDER BY user, host;
+```
+
+## Archivo `.env`
+
+Va junto a `DulceBrioche.jar` (o en la raíz del proyecto). Las contraseñas deben ser **exactamente las mismas** que pusiste en el script.
+
+```
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=reposteria
+
+DB_ADMIN_USER=brioche_admin
+DB_ADMIN_PASSWORD=ContraseñaAdmin
+
+DB_CLIENTE_USER=brioche_cliente
+DB_CLIENTE_PASSWORD=ContraseñaCliente
+
+DB_INVITADO_USER=brioche_invitado
+DB_INVITADO_PASSWORD=ContraseñaInvitado
+```
+
+En las demás PCs cambia `DB_HOST` por la IP de la PC principal (ej. `192.168.1.20`).
+
+## Si los usuarios ya existían
+
+`CREATE USER IF NOT EXISTS` no cambia la contraseña de un usuario que ya existe. Para cambiarla:
+
+```sql
+ALTER USER 'brioche_invitado'@'localhost'   IDENTIFIED BY 'NuevaContraseña';
+ALTER USER 'brioche_invitado'@'192.168.1.%' IDENTIFIED BY 'NuevaContraseña';
+FLUSH PRIVILEGES;
+```

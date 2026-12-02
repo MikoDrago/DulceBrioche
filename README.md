@@ -225,7 +225,7 @@ INSERT INTO Roles (NombreRol)
 VALUES ('Administrador'), ('Cliente');
 
 INSERT INTO EstadosPedido (NombreEstado)
-VALUES ('Pendiente'), ('En Proceso'), ('Listo para Recoger'), ('Entregado'), ('Cancelado');
+VALUES ('Pendiente'), ('Confirmado'), ('Preparacion'), ('Listo'), ('Entregado'), ('Cancelado');
 
 -- Administrador inicial (login en la app: admin / admin123)
 INSERT INTO Personas
@@ -312,3 +312,119 @@ ALTER USER 'brioche_invitado'@'localhost'   IDENTIFIED BY 'NuevaContraseña';
 ALTER USER 'brioche_invitado'@'192.168.1.%' IDENTIFIED BY 'NuevaContraseña';
 FLUSH PRIVILEGES;
 ```
+
+---
+
+# Instalar el programa en otra computadora
+
+Hay una **PC principal** (tiene MySQL con la base de datos) y una o varias **PCs cliente** (solo corren el programa y se conectan a la principal). Todas deben estar **en la misma red** (mismo Wi-Fi o módem).
+
+## 1. En la PC principal (una sola vez)
+
+### 1.1 Saber su IP
+En PowerShell ejecuta `ipconfig` y anota la **Dirección IPv4** del adaptador que usas (Wi-Fi o Ethernet), por ejemplo `192.168.1.20`.
+
+### 1.2 Abrir el puerto de MySQL en el firewall
+PowerShell **como administrador**:
+```powershell
+New-NetFirewallRule -DisplayName "MySQL 3306" -Direction Inbound -Protocol TCP -LocalPort 3306 -Action Allow
+```
+Si dice que ya existe, no pasa nada. Además, en *Configuración → Red e Internet*, el perfil de red debe estar en **Privada**.
+
+### 1.3 Solo si la red NO es `192.168.1.x`
+Los usuarios de MySQL están creados para `192.168.1.%`. Si tu IP empieza distinto (por ejemplo `192.168.0.x`), ejecuta como `root` la **parte 3) del script** de arriba cambiando `192.168.1.%` por tu red (`192.168.0.%`) y con las mismas contraseñas del `.env`.
+
+### 1.4 Generar el programa
+En NetBeans: clic derecho al proyecto → **Clean and Build**. Se crea:
+```
+dist\
+   DulceBrioche.jar
+   lib\
+      itextpdf-5.5.13.3.jar
+      mysql-connector-j-26.7.0.jar
+```
+> El `.jar` solo no funciona: siempre va junto con la carpeta `lib`.
+
+## 2. Pasar el programa
+
+1. Dentro de `dist`, selecciona `DulceBrioche.jar` y la carpeta `lib` → clic derecho → **Comprimir en archivo ZIP**.
+2. Pásalo a la otra PC (USB, Drive, correo…).
+3. **No metas el `.env` en el zip** si lo vas a subir o mandar por chat (tiene contraseñas). Se crea a mano en la otra PC.
+
+## 3. En cada PC cliente
+
+### 3.1 Instalar Java
+En PowerShell: `java -version`. Si no existe o es menor a 21, instala **Eclipse Temurin JDK 21** (o más nuevo) desde **adoptium.net** (`.msi` Windows x64) con las opciones **Add to PATH** y **Set JAVA_HOME** activadas. Cierra y abre PowerShell de nuevo.
+
+### 3.2 Descomprimir
+En una ruta sin espacios ni acentos, por ejemplo:
+```
+C:\DulceBrioche\
+   DulceBrioche.jar
+   lib\
+```
+
+### 3.3 Crear el `.env`
+Abre el **Bloc de notas**, pega lo siguiente y llénalo:
+```
+DB_HOST=192.168.1.20
+DB_PORT=3306
+DB_NAME=reposteria
+DB_ADMIN_USER=brioche_admin
+DB_ADMIN_PASSWORD=
+DB_CLIENTE_USER=brioche_cliente
+DB_CLIENTE_PASSWORD=
+DB_INVITADO_USER=brioche_invitado
+DB_INVITADO_PASSWORD=
+```
+- `DB_HOST` = la IP de la PC principal (paso 1.1).
+- Las contraseñas = las mismas del `.env` de la PC principal (después del `=`, sin espacios ni comillas).
+- `DB_PASSWORD` (la de root) **no va** en las PCs cliente.
+
+**Archivo → Guardar como** en `C:\DulceBrioche`, tipo **Todos los archivos (\*.\*)**, nombre `.env`.
+
+Comprueba con `dir C:\DulceBrioche -Force` que se llame `.env` y no `.env.txt`. Si salió `.txt`:
+```powershell
+Rename-Item C:\DulceBrioche\.env.txt .env
+```
+
+### 3.4 Probar la conexión con la PC principal
+```powershell
+Test-NetConnection 192.168.1.20 -Port 3306
+```
+Debe decir `TcpTestSucceeded : True`. Si dice `False`: revisa firewall, IP, que la principal esté prendida con MySQL corriendo y que estén en la misma red.
+
+### 3.5 Ejecutar
+```powershell
+java -jar C:\DulceBrioche\DulceBrioche.jar
+```
+
+### 3.6 (Opcional) Abrir con doble clic
+Guarda esto en el Bloc de notas como `C:\DulceBrioche\Iniciar DulceBrioche.bat` (tipo *Todos los archivos*):
+```bat
+@echo off
+cd /d C:\DulceBrioche
+java -jar DulceBrioche.jar
+pause
+```
+
+## 4. Si cambia algo
+
+| Cambió… | Qué hacer |
+|---|---|
+| La IP de la PC principal (puede cambiar al reiniciar el módem) | `ipconfig` en la principal y cambiar solo `DB_HOST` en el `.env` de cada cliente. Para evitarlo, reserva la IP en el módem (DHCP reservation). |
+| La red (ya no es `192.168.1.x`) | Paso 1.3 en la principal y luego cambiar `DB_HOST` en los clientes. |
+| Una contraseña de MySQL | `ALTER USER` (ver arriba) para `localhost` y para la red, y cambiarla en **todos** los `.env`. |
+| El código del programa | Clean and Build y volver a pasar `DulceBrioche.jar` + `lib`. El `.env` de cada cliente se queda igual. |
+
+## 5. Errores comunes
+
+| Mensaje | Causa → solución |
+|---|---|
+| `Unable to access jarfile` | Ruta incorrecta → usa la ruta completa o `cd C:\DulceBrioche` antes. |
+| `Driver JDBC no encontrado` | Falta la carpeta `lib` junto al jar → cópiala. |
+| `UnsupportedClassVersionError` | Java viejo → instala Java 21 o más nuevo. |
+| `Access denied for user '...'@'localhost'` | No encontró `DB_HOST` → el `.env` no está junto al jar o se guardó como `.env.txt`. |
+| `Access denied for user '...'@'192.168.x.x'` | Contraseña del `.env` distinta a la de MySQL, o falta crear el usuario para esa red (1.3). |
+| `Communications link failure` | No llega a la principal → firewall, IP o red (3.4). |
+| El catálogo sale vacío | `DB_INVITADO_PASSWORD` incorrecta. |

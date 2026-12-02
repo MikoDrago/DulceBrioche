@@ -277,7 +277,7 @@ public class InterfazModificarCuenta extends JFrame {
             txtCP.setText(p.getCodigoPostal());
         }
 
-        txtCorreo.setText(con.obtenerCorreo());
+        txtCorreo.setText(Sesion.correo);   // ya se cargo al iniciar sesion
 
         con.desconectar();
     }

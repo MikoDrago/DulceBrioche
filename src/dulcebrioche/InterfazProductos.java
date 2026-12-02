@@ -226,7 +226,7 @@ public class InterfazProductos extends JFrame {
     private void cargarImagenProducto(int idProducto, JLabel lblImagen) {
         try {
             Conecta bd = new Conecta();
-            byte[] datos = bd.obtenerPrimeraImagen(idProducto);
+            byte[] datos = bd.obtenerImagenProducto(idProducto);
             if (datos != null) {
                 Image img = new ImageIcon(datos).getImage().getScaledInstance(180, 120, Image.SCALE_SMOOTH);
                 lblImagen.setIcon(new ImageIcon(img));
@@ -336,6 +336,7 @@ public class InterfazProductos extends JFrame {
 
         if (confirmacion == JOptionPane.YES_OPTION) {
             Producto prod = new Producto();
+            prod.setIdProducto(p.IdProducto);
             prod.setNombreProducto(p.NombreProducto);
 
             Conecta bd = new Conecta();

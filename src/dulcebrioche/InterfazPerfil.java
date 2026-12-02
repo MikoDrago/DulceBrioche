@@ -3,7 +3,7 @@ package dulcebrioche;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.geom.RoundRectangle2D;
-import java.util.ArrayList;
+import java.util.List;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -42,7 +42,6 @@ public class InterfazPerfil extends JFrame {
     private final Color COLOR_TITULO = new Color(140, 45, 67);
     private final Color COLOR_BOTON_PRIMARIO = new Color(200, 98, 122);
     private final Color COLOR_BOTON_EDITAR = new Color(215, 140, 60); // Color cálido para edición
-    private final Color COLOR_BOTON_ELIMINAR = new Color(190, 60, 60);
     private final Color COLOR_TEXTO = new Color(61, 43, 40);
     private final Color COLOR_BORDER_INPUT = new Color(230, 218, 210);
 
@@ -157,13 +156,11 @@ public class InterfazPerfil extends JFrame {
         JPanel pBotonesDerecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
         pBotonesDerecha.setOpaque(false);
 
-        // Botones Eliminar y Editar
+        // Boton Editar
         JButton btnEditarDatos = crearBotonEstilizado("Editar Datos", COLOR_BOTON_EDITAR, Color.WHITE, 120, 32);
         btnEditarDatos.addActionListener(e -> abrirModificarCuenta());
-        JButton btnEliminarCuenta = crearBotonEstilizado("Eliminar cuenta", COLOR_BOTON_ELIMINAR, Color.WHITE, 130, 32);
 
         pBotonesDerecha.add(btnEditarDatos);
-        pBotonesDerecha.add(btnEliminarCuenta);
 
         panelFichaCliente.add(pDatos, BorderLayout.WEST);
         panelFichaCliente.add(pBotonesDerecha, BorderLayout.EAST);
@@ -179,13 +176,15 @@ public class InterfazPerfil extends JFrame {
         lblSubtituloTabla.setForeground(COLOR_TITULO);
         lblSubtituloTabla.setBorder(new EmptyBorder(0, 0, 8, 0));
 
-        String[] columnas = { "No° Pedido", "Fecha de Compra", "Total", "Estatus" };
+        // La columna 0 (Id) solo se usa por dentro para buscar el detalle; no se muestra
+        String[] columnas = { "Id", "Clave", "Fecha de Compra", "Total", "Estatus" };
         modeloTabla = new DefaultTableModel(columnas, 0) {
             @Override
             public boolean isCellEditable(int row, int column) { return false; }
         };
-   
+
         tablaCompletados = new JTable(modeloTabla);
+        tablaCompletados.removeColumn(tablaCompletados.getColumnModel().getColumn(0));   // oculta el Id
         tablaCompletados.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         tablaCompletados.setRowHeight(28);
         tablaCompletados.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
@@ -220,8 +219,9 @@ public class InterfazPerfil extends JFrame {
         modeloTabla.setRowCount(0);
         try {
             Conecta bd = new Conecta();
-            for (String[] fila : bd.obtenerPedidosPerfil(Sesion.idUsuario)) {
-                modeloTabla.addRow(fila);
+            // fila: [IdPedido, ClavePedido, NombreUsuario, Productos, FechaPedido, Total, NombreEstado]
+            for (String[] fila : bd.obtenerPedidos(Sesion.idUsuario)) {
+                modeloTabla.addRow(new Object[]{fila[0], fila[1], fila[4], fila[5], fila[6]});
             }
             bd.desconectar();
         } catch (Exception e) {
@@ -237,14 +237,15 @@ public class InterfazPerfil extends JFrame {
             return;
         }
 
-        // Columnas de la tabla: [No° Pedido, Fecha de Compra, Total, Estatus]
+        // Columnas del modelo: [Id (oculto), Clave, Fecha de Compra, Total, Estatus]
         PedidoSeleccionable[] opciones = new PedidoSeleccionable[totalFilas];
         for (int i = 0; i < totalFilas; i++) {
-            String noPedido = modeloTabla.getValueAt(i, 0).toString();
-            String fecha = modeloTabla.getValueAt(i, 1).toString();
-            String total = modeloTabla.getValueAt(i, 2).toString();
-            String estatus = modeloTabla.getValueAt(i, 3).toString();
-            opciones[i] = new PedidoSeleccionable(noPedido, fecha, estatus, total);
+            int idPedido = Integer.parseInt(modeloTabla.getValueAt(i, 0).toString());
+            String clave = modeloTabla.getValueAt(i, 1).toString();
+            String fecha = modeloTabla.getValueAt(i, 2).toString();
+            String total = modeloTabla.getValueAt(i, 3).toString();
+            String estatus = modeloTabla.getValueAt(i, 4).toString();
+            opciones[i] = new PedidoSeleccionable(idPedido, clave, fecha, estatus, total);
         }
 
         // Si hay una fila seleccionada en la tabla, se propone ese pedido
@@ -253,7 +254,7 @@ public class InterfazPerfil extends JFrame {
 
         PedidoSeleccionable seleccionado = (PedidoSeleccionable) JOptionPane.showInputDialog(
             this,
-            "Selecciona el No° de Pedido:",
+            "Selecciona la clave del pedido:",
             "Generar recibo de venta",
             JOptionPane.QUESTION_MESSAGE,
             null,
@@ -266,46 +267,29 @@ public class InterfazPerfil extends JFrame {
         }
 
         Conecta bd = new Conecta();
-        String productos = describirProductos(bd, Integer.parseInt(seleccionado.noPedido));
+        List<ItemCarrito> detalle = bd.obtenerDetallePedido(seleccionado.idPedido);
         bd.desconectar();
 
-        ArrayList<String[]> ventas = new ArrayList<>();
-        ventas.add(new String[]{
-            seleccionado.noPedido,
-            seleccionado.fecha,
-            seleccionado.estatus,
-            seleccionado.total,
-            productos
-        });
-
-        String nombreCliente = (Sesion.nombreUsuario != null && !Sesion.nombreUsuario.isEmpty())
-                               ? Sesion.nombreUsuario
-                               : "Cliente";
-
-        GenerarPDF.generarReporteVentasCliente(nombreCliente, ventas);
-    }
-
-//* Arma el texto "2 x Pastel, 1 x Galletas" con el detalle del pedido
-    private String describirProductos(Conecta bd, int idPedido) {
-        StringBuilder productos = new StringBuilder();
-        for (String[] detalle : bd.obtenerDetallePedidoTabla(idPedido)) {
-            if (productos.length() > 0) {
-                productos.append(", ");
-            }
-            productos.append(detalle[1]).append(" x ").append(detalle[0]);
+        double total = 0;
+        for (ItemCarrito item : detalle) {
+            total += item.getSubtotal();
         }
-        return productos.length() > 0 ? productos.toString() : "Sin detalle";
+
+        // Mismo ticket que al confirmar la compra, con la fecha original del pedido
+        GenerarPDF.generarRecibo(seleccionado.clave, detalle, total, seleccionado.fecha);
     }
 
-//* Opcion de la lista de pedidos (el combo muestra "Pedido #N - fecha - estatus")
+//* Opcion de la lista de pedidos (el combo muestra "Clave - fecha - estatus"; el Id queda oculto)
     private static class PedidoSeleccionable {
-        private final String noPedido;
+        private final int idPedido;
+        private final String clave;
         private final String fecha;
         private final String estatus;
         private final String total;
 
-        PedidoSeleccionable(String noPedido, String fecha, String estatus, String total) {
-            this.noPedido = noPedido;
+        PedidoSeleccionable(int idPedido, String clave, String fecha, String estatus, String total) {
+            this.idPedido = idPedido;
+            this.clave = clave;
             this.fecha = fecha;
             this.estatus = estatus;
             this.total = total;
@@ -313,7 +297,7 @@ public class InterfazPerfil extends JFrame {
 
         @Override
         public String toString() {
-            return "Pedido #" + noPedido + " - " + fecha + " - " + estatus;
+            return clave + " - " + fecha + " - " + estatus;
         }
     }
 

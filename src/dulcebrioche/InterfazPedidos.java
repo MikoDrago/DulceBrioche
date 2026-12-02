@@ -145,13 +145,15 @@ public class InterfazPedidos extends JFrame {
         panelCentro.add(panelBarraSuperior, BorderLayout.NORTH);
 
         // Tabla de Pedidos
-        String[] columnas = {"ID Pedido", "Cliente", "Producto(s)", "Fecha Entrega", "Total", "Estatus"};
+        // La columna 0 (Id) solo se usa por dentro para actualizar el pedido; no se muestra
+        String[] columnas = {"Id", "Clave", "Cliente", "Producto(s)", "Fecha Entrega", "Total", "Estatus"};
         modeloTabla = new DefaultTableModel(columnas, 0) {
             @Override
             public boolean isCellEditable(int row, int column) { return false; }
         };
 
         tablaPedidos = new JTable(modeloTabla);
+        tablaPedidos.removeColumn(tablaPedidos.getColumnModel().getColumn(0));   // oculta el Id
         tablaPedidos.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         tablaPedidos.setRowHeight(28);
         tablaPedidos.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
@@ -194,12 +196,14 @@ public class InterfazPedidos extends JFrame {
 
         Conecta bd = new Conecta();
         java.util.ArrayList<String[]> pedidos = bd.buscarPedidos(texto, idUsuario);
+
         bd.desconectar();
 
         modeloTabla.setRowCount(0);
         for (String[] fila : pedidos) {
-            // fila: [IdPedido, NombreUsuario, FechaPedido, NombreEstado, Total]
-            modeloTabla.addRow(new Object[]{fila[0], fila[1], "Pedido #" + fila[0], fila[2], fila[4], fila[3]});
+            // fila: [IdPedido, ClavePedido, NombreUsuario, Productos, FechaPedido, Total, NombreEstado]
+            // ya viene en el mismo orden que las columnas de la tabla
+            modeloTabla.addRow(fila);
         }
     }
 
@@ -207,7 +211,7 @@ public class InterfazPedidos extends JFrame {
         if (estatus.isEmpty()) {
             sorter.setRowFilter(null);
         } else {
-            sorter.setRowFilter(RowFilter.regexFilter("(?i)" + estatus, 5));
+            sorter.setRowFilter(RowFilter.regexFilter("(?i)" + estatus, 6));   // columna Estatus del modelo
         }
     }
 

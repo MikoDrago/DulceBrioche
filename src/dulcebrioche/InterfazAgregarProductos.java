@@ -47,8 +47,7 @@ public class InterfazAgregarProductos extends JFrame {
     private JButton btnImagenes;
     private JLabel lblImagenes;
 
-    private java.util.List<byte[]> imagenes =
-        new java.util.ArrayList<>();
+    private byte[] imagen = null;   // cada producto lleva una sola imagen
 
     private final Color COLOR_FONDO_APP = new Color(251, 246, 240); 
     private final Color COLOR_TARJETA = new Color(255, 255, 255);   
@@ -160,7 +159,7 @@ public class InterfazAgregarProductos extends JFrame {
         panelImagenes.setOpaque(false);
 
         btnImagenes = crearBotonEstilizado(
-                "Agregar Imágenes",
+                "Agregar Imagen",
                 new Color(230,222,215),
                 COLOR_TEXTO);
 
@@ -169,7 +168,7 @@ public class InterfazAgregarProductos extends JFrame {
                         "Sin imágenes seleccionadas");
 
         btnImagenes.addActionListener(
-                e -> seleccionarImagenes());
+                e -> seleccionarImagen());
 
         panelImagenes.add(btnImagenes);
         panelImagenes.add(lblImagenes);
@@ -221,7 +220,7 @@ public class InterfazAgregarProductos extends JFrame {
         }
 
         Conecta bd = new Conecta();
-        bd.insertarProducto(p,imagenes);
+        bd.insertarProducto(p,imagen);
         bd.desconectar();
 
         JOptionPane.showMessageDialog(this,"Producto registrado correctamente");
@@ -261,12 +260,10 @@ public class InterfazAgregarProductos extends JFrame {
         p.add(campo);
         return p;
     }
-    private void seleccionarImagenes()
+    private void seleccionarImagen()
 {
     JFileChooser selector =
             new JFileChooser();
-
-    selector.setMultiSelectionEnabled(true);
 
     selector.setFileFilter(new FileNameExtensionFilter("Imágenes","jpg","jpeg"));
 
@@ -276,30 +273,20 @@ public class InterfazAgregarProductos extends JFrame {
     {
         try
         {
-            imagenes.clear();
+            File archivo = selector.getSelectedFile();
+            BufferedImage imagenOriginal =ImageIO.read(archivo);
 
-            for(File archivo :selector.getSelectedFiles())
+            if(imagenOriginal == null)
             {
-                BufferedImage imagenOriginal =ImageIO.read(archivo);
-
-                if(imagenOriginal == null)
-                {
-                    JOptionPane.showMessageDialog(this,"No se pudo leer la imagen:\n"+ archivo.getName());
-
-                    continue;
-                }
-
-                ByteArrayOutputStream baos =new ByteArrayOutputStream();
-
-                ImageIO.write(imagenOriginal,"jpg",baos);
-
-                imagenes.add(
-                        baos.toByteArray());
+                JOptionPane.showMessageDialog(this,"No se pudo leer la imagen:\n"+ archivo.getName());
+                return;
             }
 
-            lblImagenes.setText(
-                    imagenes.size()
-                    + " imagen(es) seleccionada(s)");
+            ByteArrayOutputStream baos =new ByteArrayOutputStream();
+            ImageIO.write(imagenOriginal,"jpg",baos);
+            imagen = baos.toByteArray();
+
+            lblImagenes.setText(archivo.getName());
         }
         catch(Exception ex)
         {

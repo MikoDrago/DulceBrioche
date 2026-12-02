@@ -80,7 +80,8 @@ CREATE TABLE Productos
     Precio DECIMAL(10,2) NOT NULL CHECK (Precio > 0),
     Stock INT NOT NULL CHECK (Stock >= 0),
     DiasAnticipacion INT NOT NULL CHECK (DiasAnticipacion >= 0),
-    Descripcion TEXT
+    Descripcion TEXT,
+    Activo TINYINT(1) NOT NULL DEFAULT 1   -- 0 = eliminado del catalogo (baja logica)
 );
 
 -- =========================
@@ -154,6 +155,7 @@ CREATE TABLE Pedidos
     FechaPedido TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     Total DECIMAL(10,2) NOT NULL CHECK (Total >= 0),
     IdEstado INT NOT NULL,
+    ClavePedido VARCHAR(10) NOT NULL UNIQUE,   -- la genera el trigger trg_Pedidos_Clave
 
     CONSTRAINT FK_Pedidos_Usuario
         FOREIGN KEY(IdUsuario)
@@ -184,6 +186,36 @@ CREATE TABLE DetallePedido
         FOREIGN KEY(IdProducto)
         REFERENCES Productos(IdProducto)
 );
+
+-- =========================
+-- TRIGGER: CLAVE DEL PEDIDO
+-- Formato: DB + iniciales del cliente + numero de pedido
+-- Ejemplo: Maria Perez, pedido 12 -> DB-MP012
+-- =========================
+DELIMITER $$
+CREATE TRIGGER trg_Pedidos_Clave
+BEFORE INSERT ON Pedidos
+FOR EACH ROW
+BEGIN
+    DECLARE iniciales VARCHAR(2);
+    DECLARE numero INT;
+
+    IF NEW.ClavePedido IS NULL OR NEW.ClavePedido = '' THEN
+        -- Iniciales: primera letra del nombre + primera del apellido paterno
+        SELECT UPPER(CONCAT(LEFT(pe.Nombre, 1), LEFT(pe.ApellidoPaterno, 1)))
+          INTO iniciales
+          FROM Usuarios u
+          INNER JOIN Personas pe ON pe.IdPersona = u.IdPersona
+         WHERE u.IdUsuario = NEW.IdUsuario;
+
+        -- Numero de pedido: siguiente consecutivo
+        SELECT IFNULL(MAX(IdPedido), 0) + 1 INTO numero FROM Pedidos;
+
+        SET NEW.ClavePedido = CONCAT('DB-', IFNULL(iniciales, 'XX'),
+                                     IF(numero < 1000, LPAD(numero, 3, '0'), numero));
+    END IF;
+END$$
+DELIMITER ;
 
 -- =====================================================================
 --  2) DATOS INICIALES

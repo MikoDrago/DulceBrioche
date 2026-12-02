@@ -131,7 +131,8 @@ public class InterfazHistorialPedidos extends JFrame {
         panelCentro.add(panelBarraFiltros, BorderLayout.NORTH);
 
         // Encabezados de la tabla
-        String[] columnas = new String[]{"ID Pedido","Cliente","Producto(s)","Fecha Entrega","Total","Estatus"
+        // La columna 0 (Id) solo se usa por dentro para actualizar el pedido; no se muestra
+        String[] columnas = new String[]{"Id","Clave","Cliente","Producto(s)","Fecha Entrega","Total","Estatus"
         };
 
         modeloTabla = new DefaultTableModel(columnas, 0) {
@@ -140,6 +141,7 @@ public class InterfazHistorialPedidos extends JFrame {
         };
 
         tablaPedidos = new JTable(modeloTabla);
+        tablaPedidos.removeColumn(tablaPedidos.getColumnModel().getColumn(0));   // oculta el Id
         tablaPedidos.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         tablaPedidos.setRowHeight(28);
         tablaPedidos.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
@@ -194,44 +196,12 @@ public class InterfazHistorialPedidos extends JFrame {
 
         try {
             Conecta bd = new Conecta();
-            if (esAdmin) {
-                for (String[] filaBD : bd.obtenerTodosLosPedidos()) {
-                    // Mapeo según el orden retornado por la consulta de Admin en BD
-                    String id = filaBD.length > 0 ? filaBD[0] : "";
-                    String cliente = filaBD.length > 1 ? filaBD[1] : "";
-                    String fecha = filaBD.length > 2 ? filaBD[2] : "";
-                    String estatus = filaBD.length > 3 ? filaBD[3] : "";
-                    String total = filaBD.length > 4 ? filaBD[4] : "0.00";
-                    String productos = filaBD.length > 5 ? filaBD[5] : "Postres";
-
-                    // Insertar en la tabla con el orden exacto del encabezado visual
-                    // [ID Pedido, Cliente, Producto(s), Fecha Entrega, Total, Estatus]
-                    modeloTabla.addRow(new Object[]{id, cliente, productos, fecha, total, estatus});
-                }
-            } else {
-                for (String[] filaBD : bd.obtenerPedidosCliente(Sesion.idUsuario)) {
-                    // Según la imagen previa de Cliente:
-                    // filaBD[0] -> ID
-                    // filaBD[1] -> Fecha
-                    // filaBD[2] -> Estatus
-                    // filaBD[3] -> Total
-                    String id = filaBD.length > 0 ? filaBD[0] : "";
-                    String cliente = (Sesion.nombreUsuario != null && !Sesion.nombreUsuario.isEmpty()) 
-                                     ? Sesion.nombreUsuario 
-                                     : "Cliente";
-                    String fecha = filaBD.length > 1 ? filaBD[1] : "";
-                    String estatus = filaBD.length > 2 ? filaBD[2] : "";
-                    String total = filaBD.length > 3 ? filaBD[3] : "0.00";
-
-                    // Si la consulta del cliente en Conecta.java no devuelve la columna de productos (posición 4),
-                    // se muestra un texto descriptivo o la posición 4 si existe en la BD
-                    String productos = filaBD.length > 4 ? filaBD[4] : "Pedido #" + id;
-
-                    // Asignación correcta a la tabla de 6 columnas
-                    modeloTabla.addRow(new Object[]{id, cliente, productos, fecha, total, estatus});
-                }
+            // Admin ve todos los pedidos (0), el cliente solo los suyos
+            // filaBD: [IdPedido, ClavePedido, NombreUsuario, Productos, FechaPedido, Total, NombreEstado]
+            // ya viene en el mismo orden que las columnas de la tabla
+            for (String[] filaBD : bd.obtenerPedidos(esAdmin ? 0 : Sesion.idUsuario)) {
+                modeloTabla.addRow(filaBD);
             }
-
             bd.desconectar();
             actualizarTotal();
         } catch (Exception e) {
@@ -243,7 +213,7 @@ public class InterfazHistorialPedidos extends JFrame {
         double total = 0;
         try {
             for (int i = 0; i < modeloTabla.getRowCount(); i++) {
-                Object val = modeloTabla.getValueAt(i, 4); // Columna Total (índice 4)
+                Object val = modeloTabla.getValueAt(i, 5); // Columna Total del modelo (índice 5)
                 if (val != null) {
                     String str = val.toString().replace("$", "").trim();
                     if (!str.isEmpty()) {
@@ -265,8 +235,8 @@ public class InterfazHistorialPedidos extends JFrame {
         if (estatus.isEmpty()) {
             sorter.setRowFilter(null);
         } else {
-            // Columna 5 es 'Estatus'
-            sorter.setRowFilter(RowFilter.regexFilter("(?i)" + estatus, 5));
+            // Columna 6 del modelo es 'Estatus'
+            sorter.setRowFilter(RowFilter.regexFilter("(?i)" + estatus, 6));
         }
     }
 
@@ -334,12 +304,12 @@ public class InterfazHistorialPedidos extends JFrame {
             return;
         }
 
-        // [IdPedido, Fecha, Estatus, Total] -> se le agrega la lista de productos
+        // pedido: [IdPedido, ClavePedido, NombreUsuario, Productos, FechaPedido, Total, NombreEstado]
         bd = new Conecta();
         ArrayList<String[]> ventas = new ArrayList<>();
-        for (String[] pedido : bd.obtenerPedidosCliente(seleccionado.id)) {
-            int idPedido = Integer.parseInt(pedido[0]);
-            ventas.add(new String[]{pedido[0], pedido[1], pedido[2], pedido[3], describirProductos(bd, idPedido)});
+        for (String[] pedido : bd.obtenerPedidos(seleccionado.id)) {
+            // el reporte usa: [ClavePedido, Fecha, Estatus, Total, Productos]
+            ventas.add(new String[]{pedido[1], pedido[4], pedido[6], pedido[5], pedido[3]});
         }
         bd.desconectar();
 
@@ -351,17 +321,6 @@ public class InterfazHistorialPedidos extends JFrame {
         GenerarPDF.generarReporteVentasCliente(seleccionado.nombre, ventas);
     }
 
-//* Arma el texto "2 x Pastel, 1 x Galletas" con el detalle del pedido
-    private String describirProductos(Conecta bd, int idPedido) {
-        StringBuilder productos = new StringBuilder();
-        for (String[] detalle : bd.obtenerDetallePedidoTabla(idPedido)) {
-            if (productos.length() > 0) {
-                productos.append(", ");
-            }
-            productos.append(detalle[1]).append(" x ").append(detalle[0]);
-        }
-        return productos.length() > 0 ? productos.toString() : "Sin detalle";
-    }
 
 //* Opcion de la lista de clientes (el combo muestra el nombre)
     private static class ClienteSeleccionable {

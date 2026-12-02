@@ -183,7 +183,7 @@ public class InterfazModificarProducto extends JFrame {
         if (producto == null) return;
         try {
             Conecta bd = new Conecta();
-            imagenBytes = bd.obtenerPrimeraImagen(producto.IdProducto);
+            imagenBytes = bd.obtenerImagenProducto(producto.IdProducto);
             if (imagenBytes != null) {
                 Image img = new ImageIcon(imagenBytes).getImage().getScaledInstance(240, 130, Image.SCALE_SMOOTH);
                 lblImagenPreview.setText("");

@@ -190,9 +190,10 @@ private void cargarCarritoBD()
         if(idPedido > 0)
         {
             List<ItemCarrito> detalle = bd.obtenerDetallePedido(idPedido);
+            String clavePedido = bd.obtenerClavePedido(idPedido);  
             bd.desconectar();
-            GenerarPDF.generarRecibo(idPedido,detalle,total);      // recibo para imprimir  // recibo en formato correo
-            JOptionPane.showMessageDialog(this,"Pedido generado correctamente");
+            GenerarPDF.generarRecibo(clavePedido,detalle,total);
+            JOptionPane.showMessageDialog(this,"Pedido " + clavePedido + " generado correctamente");
             cargarCarritoBD();
             actualizarTabla();
         }

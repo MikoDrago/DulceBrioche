@@ -14,8 +14,6 @@ public class Conecta {
     
     private Connection con = null;
 
-//* Constructor: se conecta segun el rol de la sesion
-//* Admin -> ConectarAdmin, Cliente -> ConectarCliente, sin sesion (visitante) -> ConectarInvitado
     public Conecta() {
         if (Sesion.esAdmin()) {
             ConectarAdmin();
@@ -27,7 +25,6 @@ public class Conecta {
 
     }
 
-//* Constructor para login y registro: se conectan como cliente aunque aun no haya sesion
     public Conecta(boolean comoCliente) {
         if (comoCliente) {
             ConectarCliente();
@@ -37,17 +34,13 @@ public class Conecta {
 
     }
 
-//* Coneccion a administrador (usuario de MySQL brioche_admin)
     public void ConectarAdmin() {
         try {
-            // Cargar el driver correcto
             Class.forName("com.mysql.cj.jdbc.Driver");
             String url = ConfiguracionBD.obtenerUrl();
             String user = ConfiguracionBD.obtenerValor("DB_ADMIN_USER");
             String password = ConfiguracionBD.obtenerValor("DB_ADMIN_PASSWORD");
             System.out.println("Usuario: " + user);
-
-
             con = DriverManager.getConnection(url, user, password);
             System.out.println("Conectado a la base de datos en MySQL Server");
         } catch (ClassNotFoundException cnfe) {
@@ -59,7 +52,6 @@ public class Conecta {
         }
     }
 
-//* Coneccion a cliente (usuario de MySQL brioche_cliente)
     public void ConectarCliente() {
         try {
             
@@ -80,8 +72,6 @@ public class Conecta {
         }
     }
     
-//* Coneccion a invitado (usuario de MySQL brioche_invitado, solo puede ver productos)
-//* Si aun no esta configurado en el .env, entra como cliente para que el catalogo siga funcionando
     public void ConectarInvitado() {
         try {
 
@@ -107,7 +97,6 @@ public class Conecta {
         }
     }
 
-//* Método para conectar
     public void Conectar() {
         try {
             
@@ -135,11 +124,6 @@ public class Conecta {
         }
     }
 
-    public Connection getConnection() {
-        return con;
-    }
-    
-//* Cierre del metodo Conectar
     public void desconectar()
     {
         try{
@@ -238,7 +222,7 @@ public class Conecta {
     }
 
 //* Insert Producto
-    public void insertarProducto(Producto obj, List<byte[]> imagenes)
+    public void insertarProducto(Producto obj, byte[] imagen)
     {
         try
         {
@@ -268,7 +252,7 @@ public class Conecta {
                 idProducto = rs.getInt(1);
             }
 
-            if(imagenes != null && !imagenes.isEmpty())
+            if(imagen != null)
             {
                 PreparedStatement psImagen = con.prepareStatement(
                         "INSERT INTO ImagenesProducto(" +
@@ -276,12 +260,9 @@ public class Conecta {
                         "Imagen" +
                         ") VALUES(?,?)"
                         );
-                for(byte[] imagen : imagenes)
-                {
-                    psImagen.setInt(1,idProducto);
-                    psImagen.setBytes(2,imagen);
-                    psImagen.executeUpdate();
-                }
+                psImagen.setInt(1,idProducto);
+                psImagen.setBytes(2,imagen);
+                psImagen.executeUpdate();
             }
 
             con.commit();
@@ -306,14 +287,14 @@ public class Conecta {
         }
     }
 
-    //* Select Productos
+//* Select Productos
     public ArrayList<Producto> consultarProductos()
     {
         ArrayList<Producto> lista = new ArrayList<>();
         try
         {
         Statement stm = con.createStatement();
-        ResultSet rs =stm.executeQuery("SELECT * FROM Productos");
+        ResultSet rs =stm.executeQuery("SELECT * FROM Productos WHERE Activo = 1");
             while(rs.next())
             {
             Producto p =new Producto(
@@ -337,20 +318,19 @@ public class Conecta {
             return lista;
         }
 
-    public byte[] obtenerPrimeraImagen(int idProducto)
+//* Select Imagen Producto (cada producto tiene una sola imagen)
+    public byte[] obtenerImagenProducto(int idProducto)
     {
         byte[] imagen = null;
         try
         {
-            PreparedStatement ps =
-                con.prepareStatement(
-                "SELECT Imagen " +
-                "FROM ImagenesProducto " +
-                "WHERE IdProducto = ? " +
-                "LIMIT 1");
+            PreparedStatement ps = con.prepareStatement(
+                    "SELECT Imagen " +
+                    "FROM ImagenesProducto " +
+                    "WHERE IdProducto = ?"
+                    );
             ps.setInt(1, idProducto);
             ResultSet rs = ps.executeQuery();
-
             if(rs.next())
             {
                 imagen = rs.getBytes("Imagen");
@@ -358,28 +338,14 @@ public class Conecta {
             rs.close();
             ps.close();
         }
-        catch(Exception e)
+        catch(SQLException e)
         {
-            e.printStackTrace();
+            System.err.println("Error al obtener la imagen: " + e.getMessage());
         }
-        if(imagen != null)
-        {
-            System.out.println(
-                "Imagen encontrada para Producto "
-                + idProducto
-                + " tamaño="
-                + imagen.length);
-        }
-        else
-        {
-            System.out.println(
-                "SIN IMAGEN para Producto "
-                + idProducto);
-        }
-                return imagen;
+        return imagen;
     }
 
-
+//* Select Carrito
     public List<ItemCarrito>obtenerCarrito(int idUsuario)
     {
         List<ItemCarrito> lista =new ArrayList<>();
@@ -418,6 +384,7 @@ public class Conecta {
         return lista;
     }    
 
+//* Eliminar producto del carrito
     public void eliminarProductoCarrito(int idDetalleCarrito)
     {
     try
@@ -450,7 +417,8 @@ public class Conecta {
     }
 }
 
-    public int obtenerOCrearCarrito(int idUsuario)
+//* Select or Insert carrito
+    private int obtenerOCrearCarrito(int idUsuario)
     {
         int idCarrito = -1;
         try
@@ -592,6 +560,7 @@ public class Conecta {
         return false;
     }
 
+//* Select Total carrito con SUM
     public double obtenerTotalCarrito(int idUsuario)
     {
         double total = 0;
@@ -623,109 +592,105 @@ public class Conecta {
     }
 
 //* Insert Pedido 
-public int generarPedido(int idUsuario)
-{
-    int idPedido = 0;
-    try
+    public int generarPedido(int idUsuario)
     {
-        con.setAutoCommit(false);
-        int idCarrito = obtenerOCrearCarrito(idUsuario);
-
-        double total =obtenerTotalCarrito(idUsuario);
-
-        String sql =
-                "INSERT INTO pedidos(" +
-                "IdUsuario," +
-                "Total," +
-                "IdEstado) " +
-                "VALUES(?,?,?)";
-        PreparedStatement ps = con.prepareStatement(sql);
-
-        ps.setInt(1,idUsuario);
-        ps.setDouble(2,total);
-        ps.setInt(3,1);
-        ps.executeUpdate();
-        ResultSet rsPedido = con.createStatement()
-                   .executeQuery("SELECT LAST_INSERT_ID()");
-
-        if(rsPedido.next())
+        int idPedido = 0;
+        try
         {
-            idPedido =rsPedido.getInt(1);
-        }
-        sql =
-                "SELECT dc.IdProducto, " +
-                "dc.Cantidad, " +
-                "p.Precio " +
-                "FROM detallecarrito dc " +
-                "INNER JOIN productos p " +
-                "ON dc.IdProducto = p.IdProducto " +
-                "WHERE dc.IdCarrito = ?";
-        ps = con.prepareStatement(sql);
-        ps.setInt(1,idCarrito);
-        ResultSet rs = ps.executeQuery();
-        while(rs.next())
-        {
-            int idProducto = rs.getInt("IdProducto");
-            int cantidad = rs.getInt("Cantidad");
-            double precio = rs.getDouble("Precio");
+            con.setAutoCommit(false);
+            int idCarrito = obtenerOCrearCarrito(idUsuario);
 
-            PreparedStatement detalle = con.prepareStatement(
-                    "INSERT INTO detallepedido(" +
-                    "IdPedido," +
-                    "IdProducto," +
-                    "Cantidad," +
-                    "PrecioUnitario) " +
-                    "VALUES(?,?,?,?)"
-                    );
-            detalle.setInt(1,idPedido);
-            detalle.setInt(2,idProducto);
-            detalle.setInt(3,cantidad);
-            detalle.setDouble(4,precio);
-            detalle.executeUpdate();
-            PreparedStatement stock =con.prepareStatement(
-                    "UPDATE productos " +
-                    "SET Stock = Stock - ? " +
-                    "WHERE IdProducto = ?"
-                    );
-            stock.setInt(1,cantidad);
-            stock.setInt(2,idProducto);
-            stock.executeUpdate();
-        }
+            double total =obtenerTotalCarrito(idUsuario);
 
-        PreparedStatement limpiar = con.prepareStatement(
-                "DELETE FROM detallecarrito " +
-                "WHERE IdCarrito = ?"
-                );
-        limpiar.setInt(
-                1,
-                idCarrito);
-        limpiar.executeUpdate();
-        con.commit();
-        System.out.println(
-                "Transaccion exitosa");
-        return idPedido;
-    }
-    catch(Exception e)
-    {
-        if(con != null)
-        {
-            try
+            String sql =
+                    "INSERT INTO pedidos(" +
+                    "IdUsuario," +
+                    "Total," +
+                    "IdEstado) " +
+                    "VALUES(?,?,?)";
+            PreparedStatement ps = con.prepareStatement(sql);
+
+            ps.setInt(1,idUsuario);
+            ps.setDouble(2,total);
+            ps.setInt(3,1);
+            ps.executeUpdate();
+            ResultSet rsPedido = con.createStatement().executeQuery("SELECT LAST_INSERT_ID()");
+
+            if(rsPedido.next())
             {
-                con.rollback();
+                idPedido =rsPedido.getInt(1);
             }
-            catch(SQLException ex)
+            sql =
+                    "SELECT dc.IdProducto, " +
+                    "dc.Cantidad, " +
+                    "p.Precio " +
+                    "FROM detallecarrito dc " +
+                    "INNER JOIN productos p " +
+                    "ON dc.IdProducto = p.IdProducto " +
+                    "WHERE dc.IdCarrito = ?";
+            ps = con.prepareStatement(sql);
+            ps.setInt(1,idCarrito);
+            ResultSet rs = ps.executeQuery();
+            while(rs.next())
             {
-                ex.printStackTrace();
+                int idProducto = rs.getInt("IdProducto");
+                int cantidad = rs.getInt("Cantidad");
+                double precio = rs.getDouble("Precio");
+
+                PreparedStatement detalle = con.prepareStatement(
+                        "INSERT INTO detallepedido(" +
+                        "IdPedido," +
+                        "IdProducto," +
+                        "Cantidad," +
+                        "PrecioUnitario) " +
+                        "VALUES(?,?,?,?)"
+                        );
+                detalle.setInt(1,idPedido);
+                detalle.setInt(2,idProducto);
+                detalle.setInt(3,cantidad);
+                detalle.setDouble(4,precio);
+                detalle.executeUpdate();
+                PreparedStatement stock =con.prepareStatement(
+                        "UPDATE productos " +
+                        "SET Stock = Stock - ? " +
+                        "WHERE IdProducto = ?"
+                        );
+                stock.setInt(1,cantidad);
+                stock.setInt(2,idProducto);
+                stock.executeUpdate();
             }
+
+            PreparedStatement limpiar = con.prepareStatement(
+                    "DELETE FROM detallecarrito " +
+                    "WHERE IdCarrito = ?"
+                    );
+            limpiar.setInt(1,idCarrito);
+            limpiar.executeUpdate();
+            con.commit();
+            System.out.println("Transaccion exitosa");
+            return idPedido;
         }
+        catch(Exception e)
+        {
+            if(con != null)
+            {
+                try
+                {
+                    con.rollback();
+                }
+                catch(SQLException ex)
+                {
+                    ex.printStackTrace();
+                }
+            }
 
-        System.out.println(
-                "Se cancelo la operacion");
-
-        e.printStackTrace();
+            System.out.println("Se cancelo la operacion");
+            e.printStackTrace();
+        }
+        return 0;
     }
-    return 0;
-}
+    
+//* Select Detalle Pedido
     public List<ItemCarrito> obtenerDetallePedido(
             int idPedido)
     {
@@ -765,116 +730,71 @@ public int generarPedido(int idUsuario)
         }
         return lista;
     }
-    public ArrayList<String[]> obtenerPedidosCliente(int idUsuario)
+
+//* Select Pedidos
+    public ArrayList<String[]> obtenerPedidos(int idUsuario)
     {
         ArrayList<String[]> lista = new ArrayList<>();
-
-        try
-        {
-            String sql =
-            "SELECT p.IdPedido, " +
-            "p.FechaPedido, " +
-            "p.Total, " +
-            "e.NombreEstado " +
-            "FROM pedidos p " +
-            "INNER JOIN estadospedido e " +
-            "ON p.IdEstado = e.IdEstado " +
-            "WHERE p.IdUsuario = ? " +
-            "ORDER BY p.FechaPedido DESC";
-            PreparedStatement ps = con.prepareStatement(sql);
-            ps.setInt(1,idUsuario);
-            ResultSet rs = ps.executeQuery();
-            while(rs.next())
-            {
-                lista.add(
-                    new String[]{
-                        rs.getString("IdPedido"),
-                        rs.getString("FechaPedido"),
-                        rs.getString("NombreEstado"),
-                        rs.getString("Total")
-                    });
-            }
-        }
-        catch(Exception e)
-        {
-            e.printStackTrace();
-        }
-        return lista;
-    }
-
-    public ArrayList<String[]> obtenerDetallePedidoTabla(int idPedido)
-    {
-        ArrayList<String[]> lista = new ArrayList<>();
-        try
-        {
-            String sql =
-            "SELECT p.NombreProducto, " +
-            "dp.Cantidad, " +
-            "dp.PrecioUnitario " +
-            "FROM detallepedido dp " +
-            "INNER JOIN productos p " +
-            "ON dp.IdProducto = p.IdProducto " +
-            "WHERE dp.IdPedido = ?";
-            PreparedStatement ps = con.prepareStatement(sql);
-            ps.setInt(1,idPedido);
-            ResultSet rs = ps.executeQuery();
-            while(rs.next())
-            {
-                lista.add( new String[]{
-                        rs.getString("NombreProducto"),
-                        rs.getString("Cantidad"),
-                        rs.getString("PrecioUnitario")
-                    });
-            }
-        }
-        catch(Exception e)
-        {
-            e.printStackTrace();
-        }
-        return lista;
-    }
-
-    public ArrayList<String[]> obtenerTodosLosPedidos()
-    {
-        ArrayList<String[]> lista = new ArrayList<>();
-
         try
         {
             String sql =
             "SELECT " +
             "p.IdPedido, " +
+            "IFNULL(p.ClavePedido, 'Sin clave') AS ClavePedido, " +
             "u.NombreUsuario, " +
+            "IFNULL((SELECT GROUP_CONCAT(CONCAT(dp.Cantidad, ' x ', pr.NombreProducto) SEPARATOR ', ') " +
+            "FROM detallepedido dp " +
+            "INNER JOIN productos pr " +
+            "ON dp.IdProducto = pr.IdProducto " +
+            "WHERE dp.IdPedido = p.IdPedido), 'Sin detalle') AS Productos, " +
             "p.FechaPedido, " +
-            "e.NombreEstado, " +
-            "p.Total " +
+            "p.Total, " +
+            "e.NombreEstado " +
             "FROM pedidos p " +
             "INNER JOIN usuarios u " +
             "ON p.IdUsuario = u.IdUsuario " +
             "INNER JOIN estadospedido e " +
             "ON p.IdEstado = e.IdEstado " +
-            "ORDER BY p.FechaPedido DESC";
-            Statement stm = con.createStatement();
-            ResultSet rs = stm.executeQuery(sql);
+            (idUsuario > 0 ? "WHERE p.IdUsuario = ? " : "") +
+            "ORDER BY " +
+            "CASE " +
+            "WHEN e.NombreEstado = 'Entregado' " +
+            "THEN 2 " +
+            "ELSE 1 " +
+            "END, " +
+            "p.FechaPedido DESC";
+
+            PreparedStatement ps = con.prepareStatement(sql);
+            if(idUsuario > 0)
+            {
+                ps.setInt(1, idUsuario);
+            }
+            ResultSet rs = ps.executeQuery();
             while(rs.next())
             {
                 lista.add(
                     new String[]{
                         rs.getString("IdPedido"),
+                        rs.getString("ClavePedido"),
                         rs.getString("NombreUsuario"),
+                        rs.getString("Productos"),
                         rs.getString("FechaPedido"),
-                        rs.getString("NombreEstado"),
-                        rs.getString("Total")
+                        rs.getString("Total"),
+                        rs.getString("NombreEstado")
                     });
             }
+            rs.close();
+            ps.close();
         }
-        catch(Exception e)
+        catch(SQLException e)
         {
-            e.printStackTrace();
+            System.err.println("Error al obtener pedidos: " + e.getMessage());
         }
         return lista;
     }
 
-public void actualizarEstadoPedido(int idPedido, int idEstado)
+//* Update Estado Pedido
+    public void actualizarEstadoPedido(int idPedido, int idEstado)
     {
         try
         {
@@ -908,62 +828,28 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         }
     }
 
-    public ArrayList<String[]> obtenerPedidosPerfil(int idUsuario)
-    {
-        ArrayList<String[]> lista =new ArrayList<>();
-        try
-        {
-            String sql =
-            "SELECT " +
-            "p.IdPedido, " +
-            "p.FechaPedido, " +
-            "p.Total, " +
-            "ep.NombreEstado " +
-            "FROM pedidos p " +
-            "INNER JOIN estadospedido ep " +
-            "ON p.IdEstado = ep.IdEstado " +
-            "WHERE p.IdUsuario = ? " +
-            "ORDER BY " +
-            "CASE " +
-            "WHEN ep.NombreEstado = 'Entregado' " +
-            "THEN 2 " +
-            "ELSE 1 " +
-            "END, " +
-            "p.FechaPedido DESC";
-
-            PreparedStatement ps = con.prepareStatement(sql);
-            ps.setInt(1,idUsuario);
-            ResultSet rs =
-                    ps.executeQuery();
-
-            while(rs.next())
-            {
-                lista.add(
-                    new String[]{
-                        rs.getString("IdPedido"),
-                        rs.getString("FechaPedido"),
-                        rs.getString("Total"),
-                        rs.getString("NombreEstado")
-                    });
-            }
-        }
-        catch(SQLException e)
-        {
-            System.err.println("Error al obtener pedidos: " + e.getMessage());
-        }
-        return lista;
-    }
-    
+//* Delete Producto (baja logica: se desactiva para no romper los pedidos que ya lo tienen)
     public void eliminarProducto(Producto obj)
     {
-        System.out.println("Eliminando producto: " + obj.getNombreProducto());
+        System.out.println("Desactivando producto: " + obj.getNombreProducto());
         try
         {
             con.setAutoCommit(false);
-            PreparedStatement ps = con.prepareStatement("DELETE FROM productos WHERE NombreProducto = ?");
-            ps.setString(1, obj.getNombreProducto());
-            int filasEliminadas = ps.executeUpdate();
-            System.out.println("Numero de registros eliminados: " + filasEliminadas);
+            PreparedStatement ps = con.prepareStatement(
+                    "UPDATE productos " +
+                    "SET Activo = 0 " +
+                    "WHERE IdProducto = ?"
+                    );
+            ps.setInt(1, obj.getIdProducto());
+            ps.executeUpdate();
+
+            // Se quita de los carritos para que nadie lo pueda comprar
+            ps = con.prepareStatement(
+                    "DELETE FROM detallecarrito " +
+                    "WHERE IdProducto = ?"
+                    );
+            ps.setInt(1, obj.getIdProducto());
+            ps.executeUpdate();
             ps.close();
             con.commit();
             System.out.println("Transaccion exitosa");
@@ -985,22 +871,7 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         }
     }
 
-    public boolean eliminarCuentaCliente(int idPersona) {
-        System.out.println("Eliminando cuenta de persona ID: " + idPersona);
-        try {
-            PreparedStatement ps = con.prepareStatement("DELETE FROM personas WHERE IdPersona = ?");
-            ps.setInt(1, idPersona);
-            int filasEliminadas = ps.executeUpdate();
-            System.out.println("Numero de registros eliminados: " + filasEliminadas);
-            ps.close();
-            return filasEliminadas > 0;
-        } catch (SQLException sqle) {
-            System.err.println("Error al eliminar cuenta: " + sqle.getMessage());
-            sqle.printStackTrace();
-        }
-        return false;
-    }
-
+//* Update Cuenta Cliente    
     public void actualizarCuenta(Persona p, String correo, String contrasena)
     {
         try
@@ -1083,6 +954,7 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         }
     }
 
+//* Select Persona  
     public Persona LlenarDatosPersona()
     {
         Persona p = null;
@@ -1136,95 +1008,7 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         return p;
     }
 
-    public String obtenerCorreo()
-    {
-        String correo = "";
-        try
-        {
-            PreparedStatement ps = con.prepareStatement(
-                    "SELECT CorreoElectronico " +
-                    "FROM usuarios " +
-                    "WHERE IdUsuario = ?"
-                    );
-
-            ps.setInt(1, Sesion.idUsuario);
-            ResultSet rs =ps.executeQuery();
-            if(rs.next())
-            {
-                correo =rs.getString("CorreoElectronico");
-            }
-        }
-        catch(SQLException e)
-        {
-            System.err.println("Error al obtener el correo: " + e.getMessage());
-        }
-        return correo;
-    }
-
-    public void actualizarDatos(Persona p, String correo, String contrasena)
-    {
-        try
-        {
-            con.setAutoCommit(false);
-            PreparedStatement ps = con.prepareStatement(
-                    "UPDATE personas " +
-                    "SET Nombre = ?, " +
-                    "ApellidoPaterno = ?, " +
-                    "ApellidoMaterno = ?, " +
-                    "Telefono = ?, " +
-                    "Calle = ?, " +
-                    "NumeroExterior = ?, " +
-                    "NumeroInterior = ?, " +
-                    "Colonia = ?, " +
-                    "Ciudad = ?, " +
-                    "Estado = ?, " +
-                    "CodigoPostal = ? " +
-                    "WHERE IdPersona = ?"
-                    );
-            ps.setString(1, p.getNombre());
-            ps.setString(2, p.getApellidoPaterno());
-            ps.setString(3, p.getApellidoMaterno());
-            ps.setString(4, p.getTelefono());
-            ps.setString(5, p.getCalle());
-            ps.setString(6, p.getNumeroExterior());
-            ps.setString(7, p.getNumeroInterior());
-            ps.setString(8, p.getColonia());
-            ps.setString(9, p.getCiudad());
-            ps.setString(10, p.getEstado());
-            ps.setString(11, p.getCodigoPostal());
-            ps.setInt(12, Sesion.idPersona);
-            ps.executeUpdate();
-
-            ps = con.prepareStatement(
-            "UPDATE usuarios " +
-            "SET CorreoElectronico = ? " +
-            "WHERE IdUsuario = ?"
-            );
-
-            ps.setString(1, correo);
-            ps.setInt(2, Sesion.idUsuario);
-            ps.executeUpdate();
-
-            con.commit();
-            System.out.println("Transaccion exitosa");
-        }
-        catch(SQLException e)
-        {
-            if(con != null)
-            {
-                try
-                {
-                    con.rollback();
-                }
-                catch(SQLException ex)
-                {
-                    System.err.println("Error al revertir la transaccion: " + ex.getMessage());
-                }
-            }
-            System.out.println("Se cancelo la operacion");
-        }
-    }
-
+//* Update Producto
     public void actualizarProducto(Producto p, byte[] imagenNueva)
     {
         try
@@ -1319,7 +1103,7 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         return lista;
     }
 
-//* Busca el IdEstado a partir del nombre (reemplaza el switch de las interfaces)
+//* Busca el IdEstado a partir del nombre
     public int obtenerIdEstado(String nombreEstado)
     {
         int idEstado = 0;
@@ -1346,8 +1130,7 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         return idEstado;
     }
 
-//* Busca pedidos pendientes (no entregados ni cancelados) por id, cliente o estado.
-//* idUsuario = 0 busca en todos los clientes (Admin)
+//* Select pedidos pendientes 
     public ArrayList<String[]> buscarPedidos(String texto, int idUsuario)
     {
         ArrayList<String[]> lista = new ArrayList<>();
@@ -1356,17 +1139,23 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
             String sql =
             "SELECT " +
             "p.IdPedido, " +
+            "IFNULL(p.ClavePedido, 'Sin clave') AS ClavePedido, " +
             "u.NombreUsuario, " +
+            "IFNULL((SELECT GROUP_CONCAT(CONCAT(dp.Cantidad, ' x ', pr.NombreProducto) SEPARATOR ', ') " +
+            "FROM detallepedido dp " +
+            "INNER JOIN productos pr " +
+            "ON dp.IdProducto = pr.IdProducto " +
+            "WHERE dp.IdPedido = p.IdPedido), 'Sin detalle') AS Productos, " +
             "p.FechaPedido, " +
-            "e.NombreEstado, " +
-            "p.Total " +
+            "p.Total, " +
+            "e.NombreEstado " +
             "FROM pedidos p " +
             "INNER JOIN usuarios u " +
             "ON p.IdUsuario = u.IdUsuario " +
             "INNER JOIN estadospedido e " +
             "ON p.IdEstado = e.IdEstado " +
             "WHERE e.NombreEstado NOT IN ('Entregado','Cancelado') " +
-            "AND (CAST(p.IdPedido AS CHAR) LIKE ? " +
+            "AND (p.ClavePedido LIKE ? " +
             "OR u.NombreUsuario LIKE ? " +
             "OR e.NombreEstado LIKE ?) " +
             (idUsuario > 0 ? "AND p.IdUsuario = ? " : "") +
@@ -1387,10 +1176,12 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
                 lista.add(
                     new String[]{
                         rs.getString("IdPedido"),
+                        rs.getString("ClavePedido"),
                         rs.getString("NombreUsuario"),
+                        rs.getString("Productos"),
                         rs.getString("FechaPedido"),
-                        rs.getString("NombreEstado"),
-                        rs.getString("Total")
+                        rs.getString("Total"),
+                        rs.getString("NombreEstado")
                     });
             }
             rs.close();
@@ -1403,8 +1194,34 @@ public void actualizarEstadoPedido(int idPedido, int idEstado)
         return lista;
     }
 
-//* Select Clientes: usuarios con rol Cliente para elegir de quien imprimir las ventas
-//* Devuelve [IdUsuario, NombreUsuario]
+//*Select Clave Pedido 
+    public String obtenerClavePedido(int idPedido)
+    {
+        String clave = "";
+        try
+        {
+            PreparedStatement ps = con.prepareStatement(
+                    "SELECT ClavePedido " +
+                    "FROM pedidos " +
+                    "WHERE IdPedido = ?"
+                    );
+            ps.setInt(1, idPedido);
+            ResultSet rs = ps.executeQuery();
+            if(rs.next() && rs.getString("ClavePedido") != null)
+            {
+                clave = rs.getString("ClavePedido");
+            }
+            rs.close();
+            ps.close();
+        }
+        catch(SQLException e)
+        {
+            System.err.println("Error al obtener la clave del pedido: " + e.getMessage());
+        }
+        return clave;
+    }
+
+//* Metodo para obtener todos los clientes (Boton de buscar pedidos, para filtrar por cliente)
     public ArrayList<String[]> obtenerClientes()
     {
         ArrayList<String[]> lista = new ArrayList<>();
